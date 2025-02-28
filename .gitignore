@@ -6,6 +6,12 @@ __pycache__/
 *.so
 
 /venv/
+*.pdf
+*.xlsx
+*.bak
+*.dat
+*.dir
+
 
 # Distribution / packaging
 .Python

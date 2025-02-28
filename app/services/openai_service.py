@@ -1,9 +1,10 @@
-from openai import OpenAI
-import shelve
-from dotenv import load_dotenv
-import os
-import time
 import logging
+import os
+import shelve
+import time
+
+from dotenv import load_dotenv
+from openai import OpenAI
 
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -23,7 +24,7 @@ def create_assistant(file):
     You currently cannot set the temperature for Assistant via the API.
     """
     assistant = client.beta.assistants.create(
-        name="WhatsApp AirBnb Assistant",
+        name="CMA-BT AI Assistant",
         instructions="You're a helpful WhatsApp assistant that can assist guests that are staying in our Paris AirBnb. Use your knowledge base to best respond to customer queries. If you don't know the answer, say simply that you cannot help with question and advice to contact the host directly. Be friendly and funny.",
         tools=[{"type": "retrieval"}],
         model="gpt-4-1106-preview",
@@ -51,7 +52,7 @@ def run_assistant(thread, name):
     run = client.beta.threads.runs.create(
         thread_id=thread.id,
         assistant_id=assistant.id,
-        # instructions=f"You are having a conversation with {name}",
+        instructions=f"You are having a conversation with {name}",
     )
 
     # Wait for completion
@@ -83,6 +84,7 @@ def generate_response(message_body, wa_id, name):
     else:
         logging.info(f"Retrieving existing thread for {name} with wa_id {wa_id}")
         thread = client.beta.threads.retrieve(thread_id)
+        # logging.info(thread)
 
     # Add message to thread
     message = client.beta.threads.messages.create(
@@ -93,5 +95,5 @@ def generate_response(message_body, wa_id, name):
 
     # Run the assistant and get the new message
     new_message = run_assistant(thread, name)
-
+    # logging.info(f"New message: {new_message}, user message object: {message}")
     return new_message
