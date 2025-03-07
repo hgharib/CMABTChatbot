@@ -14,6 +14,10 @@ def load_configurations(app):
     app.config["VERSION"] = os.getenv("VERSION")
     app.config["PHONE_NUMBER_ID"] = os.getenv("PHONE_NUMBER_ID")
     app.config["VERIFY_TOKEN"] = os.getenv("VERIFY_TOKEN")
+    app.config["DB_USERNAME"] = os.getenv("DB_USERNAME")  # Database Username
+    app.config["DB_PASSWORD"] = os.getenv("DB_PASSWORD")  # Database Password
+    app.config["CF_CLIENT_ID"] = os.getenv("CF_CLIENT_ID")  # Cloudflare Client ID
+    app.config["CF_CLIENT_SECRET"] = os.getenv("CF_CLIENT_SECRET")  # Cloudflare Client Secret
 
 
 def configure_logging():
