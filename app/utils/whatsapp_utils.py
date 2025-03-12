@@ -1,10 +1,14 @@
-import logging
-from flask import current_app, jsonify
 import json
+import logging
+import re
+
 import requests
+from flask import current_app, jsonify
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.runnables.history import RunnableWithMessageHistory
 
 from app.services.openai_service import generate_response
-import re
+
 
 def log_http_response(response):
     logging.info(f"Status: {response.status_code}")
@@ -84,9 +88,10 @@ def process_whatsapp_message(body):
 
     #  implement custom function here
     # response = generate_response(message_body)
+    memory = InMemoryChatMessageHistory()
 
     # OpenAI Integration
-    response = generate_response(message_body, wa_id, name)
+    response = generate_response(message_body, wa_id, name, memory)
     response = process_text_for_whatsapp(response)
 
     data = get_text_message_input(wa_id, response)

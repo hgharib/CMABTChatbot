@@ -1,10 +1,8 @@
-import json
 import logging
 import os
 import re
 import shelve
 import sys
-from datetime import datetime
 
 import requests
 import xmltodict
@@ -12,13 +10,11 @@ from dotenv import load_dotenv
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from app.utils.casual_helpers import check_casual, pre_process
 from app.utils.company_knowledge import get_general_answer
-from app.utils.conversation_chain import get_container_response
+from app.utils.conversation_chain import TrackingInfo, get_container_response
 
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-OPENAI_ASSISTANT_ID = os.getenv("OPENAI_ASSISTANT_ID")
 
 
 def check_if_thread_exists(wa_id):
@@ -31,21 +27,20 @@ def store_thread(wa_id, thread_id):
         threads_shelf[wa_id] = thread_id
 
 
-def fetch_dynamic_tracking_info(container_id: str) -> str:
+def fetch_dynamic_tracking_info(container_id: str) -> dict:
     """
     Retrieves container tracking data from the external API using authentication.
-    Converts the XML response into a Python dictionary, extracts the latest tracking record,
-    and returns a formatted message with key details.
+    Converts the XML response into a Python dictionary and maps it to TrackingInfo schema.
 
     Parameters:
       container_id (str): The unique identifier of the container.
 
     Returns:
-      str: A formatted response with tracking details or a message indicating no info is available.
+      dict: A dictionary containing tracking details or an error message.
     """
     base_url = os.getenv("TRACKING_API_URL")
     if not base_url:
-        return "Tracking API URL is not configured properly."
+        return {"error": "Tracking API URL is not configured properly."}
 
     client_id = os.getenv("CF_CLIENT_ID")
     client_secret = os.getenv("CF_CLIENT_SECRET")
@@ -53,7 +48,7 @@ def fetch_dynamic_tracking_info(container_id: str) -> str:
     db_pass = os.getenv("DB_PASSWORD")
 
     if not all([client_id, client_secret, db_user, db_pass]):
-        return "Tracking API credentials are not configured properly."
+        return {"error": "Tracking API credentials are not configured properly."}
 
     full_url = f"{base_url}&PARM_Container={container_id}"
 
@@ -63,120 +58,127 @@ def fetch_dynamic_tracking_info(container_id: str) -> str:
     }
 
     try:
-        # Make the request with timeout
         response = requests.get(
             full_url, headers=headers, auth=(db_user, db_pass), timeout=20
         )
-
-        # Check for HTTP success
         response.raise_for_status()
+        json_data = xmltodict.parse(response.text)
 
-        try:
-            # Convert XML response to a Python dictionary
-            json_data = xmltodict.parse(response.text)
+        # Extract necessary fields
+        if (
+            "query-response" not in json_data
+            or "data-table" not in json_data["query-response"]
+        ):
+            return {"error": "Invalid API response format"}
 
-            # Debugging: Print API Response
-            print("API Response:", json.dumps(json_data, indent=4))
+        data_table = json_data["query-response"]["data-table"]
+        rows = data_table.get("rows", {}).get("row", [])
 
-            # Extract relevant data
-            try:
-                rows = json_data["query-response"]["data-table"]["rows"]["row"]
-                if not isinstance(rows, list):
-                    rows = [rows]  # Ensure it's a list even if one entry exists
-            except KeyError:
-                return f"No tracking information found for container {container_id}."
+        if isinstance(rows, dict):  # Convert single entry to list
+            rows = [rows]
 
-            # Helper function to parse time
-            def parse_time(time_str):
-                try:
-                    return datetime.strptime(time_str, "%d-%m-%Y %H:%M")
-                except ValueError:
-                    return None
+        movements = []
+        container_size = None  # ✅ Extract container size
 
-            # Find the latest tracking record
-            latest_record = None
-            latest_time = None
-            for row in rows:
-                fields = row["field"]
-                time_str = fields[0]  # Assuming first field is the timestamp
-                current_time = parse_time(time_str)
-                if current_time and (latest_time is None or current_time > latest_time):
-                    latest_time = current_time
-                    latest_record = fields
+        for row in rows:
+            if "field" in row and len(row["field"]) >= 7:
+                movements.append(
+                    {
+                        "time_completed": row["field"][0],
+                        "unit_category": row["field"][1],
+                        "move_kind": row["field"][2],
+                        "unit_status": row["field"][3],
+                        "from_position": row["field"][5],
+                        "to_position": row["field"][6],
+                    }
+                )
+            if "field" in row and len(row["field"]) >= 12:
+                container_size = row["field"][11]  # ✅ Extract "Unit Type Length"
 
-            if not latest_record:
-                return f"No recent tracking updates found for container {container_id}."
+        # Organize into TrackingInfo schema
+        structured_data = TrackingInfo(
+            container_id=container_id,
+            movements=movements,
+            latest_movement=movements[-1] if movements else {},
+            earliest_movement=movements[0] if movements else {},
+            current_status=movements[-1]["unit_status"] if movements else "Unknown",
+            container_size=container_size  # ✅ Now included
+        )
 
-            # Extract relevant details
-            time_completed = latest_record[0] if len(latest_record) > 0 else "N/A"
-            move_kind = latest_record[2] if len(latest_record) > 2 else "Unknown"
-            unit_status = latest_record[3] if len(latest_record) > 3 else "Unknown"
-            from_position = latest_record[5] if len(latest_record) > 5 else "Unknown"
-            to_position = latest_record[6] if len(latest_record) > 6 else "Unknown"
-            unit_type_length = (
-                latest_record[11] if len(latest_record) > 11 else "Unknown"
-            )
-
-            # Form the response message
-            response_message = (
-                f"The container {container_id} was last moved on {time_completed} from position {from_position} "
-                f"to position {to_position}. The move type was '{move_kind}' and its current status is '{unit_status}'."
-            )
-            details_message = (
-                f" Additionally, the container's length is {unit_type_length}."
-            )
-
-            return response_message + details_message
-
-        except json.JSONDecodeError:
-            print("Error: Response is not in JSON format.")
-            print("Raw Response:", response.text)
-            return "Error: Failed to parse the response."
+        return structured_data.model_dump()  # ✅ Keep Pydantic model for consistency
 
     except requests.exceptions.Timeout:
-        print("Error: Request timed out.")
-        return "Error: The request to the tracking API timed out."
+        return {"error": "The request to the tracking API timed out."}
 
     except requests.exceptions.HTTPError as http_err:
-        print(f"HTTP error occurred: {http_err}")
-        return f"HTTP error: {http_err}"
+        return {"error": f"HTTP error: {http_err}"}
 
     except requests.exceptions.RequestException as req_err:
-        print(f"Request Failed: {req_err}")
-        return "Request failed. Please check the tracking API."
+        return {"error": f"Request failed: {req_err}"}
 
 
-def generate_response(message_body, wa_id, name):
+
+def generate_response(message_body, wa_id, name, memory):
+    """
+    Generates a response based on the user's query, checking stored tracking info first.
+
+    Parameters:
+      user_query (str): The user's message.
+      wa_id (str): WhatsApp ID of the user.
+      name (str): Name of the user.
+      memory (InMemoryChatMessageHistory): Chat history storage.
+
+    Returns:
+      str: AI-generated response.
+    """
+    
     logging.info(
         f"Generating response for {name} (wa_id: {wa_id}) with message: {message_body}"
     )
 
-    # Pre-process the message (e.g., remove polite tokens)
-    processed_message = pre_process(message_body)
-
-    # # Check if the processed message is casual
-    # is_casual, category, casual_resp = check_casual(processed_message)
-    # if is_casual:
-    #     logging.info(
-    #         f"Detected casual query in category '{category}'. Responding with a casual response."
-    #     )
-    #     return casual_resp
-
-    # Define a regex pattern for container IDs (4 letters followed by 7 digits)
     pattern = r"([A-Z]{4}\d{7})"
-    match = re.search(pattern, processed_message.upper())
+    match = re.search(pattern, message_body.upper())
 
     if match:
         container_id = match.group(1)
         logging.info(f"Extracted container id: {container_id}")
         tracking_info = fetch_dynamic_tracking_info(container_id)
-        logging.info(f"Tracking info: {tracking_info}")
-        # Use the container-specific chain.
-        response = get_container_response(message_body, tracking_info)
+        response = get_container_response(message_body, tracking_info, memory)
     else:
-        logging.info("No valid container id found. Using general chain for response.")
-        # Use the merged general response that integrates PDF context and persona.
-        response = get_general_answer(message_body)
+        # ✅ Check memory for container info
+        stored_data = {"chat_history": memory.messages}
+        if "container_info" in stored_data:
+            response = get_container_response(
+                message_body, stored_data["container_info"], memory
+            )
+        else:
+            response = get_general_answer(message_body)
 
-    logging.info(f"Generated response: {response}")
     return response
+
+
+# def generate_response(message_body, wa_id, name):
+#     logging.info(
+#         f"Generating response for {name} (wa_id: {wa_id}) with message: {message_body}"
+#     )
+
+#     # # Pre-process the message (e.g., remove polite tokens)
+#     # processed_message = pre_process(message_body)
+
+#     pattern = r"([A-Z]{4}\d{7})"
+#     match = re.search(pattern, message_body.upper())
+
+#     if match:
+#         container_id = match.group(1)
+#         logging.info(f"Extracted container id: {container_id}")
+#         tracking_info = fetch_dynamic_tracking_info(container_id)
+#         logging.info(f"Tracking info: {tracking_info}")
+#         # Use the container-specific chain.
+#         response = get_container_response(message_body, tracking_info)
+#     else:
+#         logging.info("No valid container id found. Using general chain for response.")
+#         # Use the merged general response that integrates PDF context and persona.
+#         response = get_general_answer(message_body)
+
+#     logging.info(f"Generated response: {response}")
+#     return response
