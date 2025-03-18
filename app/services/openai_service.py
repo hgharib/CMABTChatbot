@@ -2,11 +2,13 @@ import logging
 import os
 import sys
 from datetime import datetime, timedelta
-from typing import Any, Optional, Tuple
+from typing import Optional, Tuple
 
 from dotenv import load_dotenv
 from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_openai import ChatOpenAI
 from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -36,10 +38,12 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 # Container ID regex pattern - this will be used for validation
 CONTAINER_ID_PATTERN = r"^[A-Z]{4}\d{7}$"
 
-# In-memory storage for chat histories and timestamps
+# In-memory storage for chat histories, memory buffers, and user contexts
 chat_histories = {}
+conversation_memories = {}
 last_activity = {}
 container_contexts = {}  # Store container IDs for context
+user_languages = {}  # Store user's preferred language
 INACTIVE_THRESHOLD_MINUTES = 10  # Reset chat history after 10 minutes of inactivity
 
 
@@ -56,10 +60,14 @@ def cleanup_inactive_chats() -> None:
         if user_id in chat_histories:
             logger.info(f"Removing chat history for inactive user: {user_id}")
             del chat_histories[user_id]
-            # Also remove from container contexts if present
-            container_key = f"container_{user_id}"
-            if container_key in container_contexts:
-                del container_contexts[container_key]
+        if user_id in conversation_memories:
+            del conversation_memories[user_id]
+        if user_id in user_languages:
+            del user_languages[user_id]
+        # Also remove from container contexts if present
+        container_key = f"container_{user_id}"
+        if container_key in container_contexts:
+            del container_contexts[container_key]
         if user_id in last_activity:
             del last_activity[user_id]
 
@@ -79,6 +87,37 @@ def get_or_create_chat_history(
         is_new = True
 
     return chat_histories[whatsapp_id], is_new
+
+
+def get_or_create_memory(whatsapp_id: str) -> ConversationSummaryBufferMemory:
+    """Get existing conversation memory or create a new one."""
+    cleanup_inactive_chats()
+
+    # Update the last activity timestamp
+    last_activity[whatsapp_id] = datetime.now()
+
+    if whatsapp_id not in conversation_memories:
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        conversation_memories[whatsapp_id] = ConversationSummaryBufferMemory(
+            llm=llm,
+            max_token_limit=2000,
+            memory_key="chat_history",
+            return_messages=True,
+        )
+
+    return conversation_memories[whatsapp_id]
+
+
+def get_user_language(whatsapp_id: str) -> Optional[str]:
+    """Get stored user language preference."""
+    return user_languages.get(whatsapp_id, None)
+
+
+def set_user_language(whatsapp_id: str, language: str) -> None:
+    """Set user language preference."""
+    user_languages[whatsapp_id] = language
+    # Update activity timestamp
+    last_activity[whatsapp_id] = datetime.now()
 
 
 def detect_language(text: str) -> str:
@@ -117,7 +156,7 @@ def is_container_query(message: str) -> bool:
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, or container information.",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question.",
                 },
                 {"role": "user", "content": message},
             ],
@@ -155,7 +194,7 @@ def is_company_knowledge_query(message: str) -> bool:
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about company information, policies, procedures, contacts, or general information that might be found in a company knowledge base.",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about company information, policies, procedures, services, documents, facilities, terminal area, contacts, location, hours of operation, or general information that might be found in a company knowledge base.",
                 },
                 {"role": "user", "content": message},
             ],
@@ -266,7 +305,7 @@ def process_container_query(
                 "content": f"""
                 You are C-Bot, a helpful assistant for CMA Beirut Terminal.
                 You're providing information about container {container_id}.
-                Respond ONLY in {language} language.
+                CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
                 Be concise and professional, focusing on the key information.
                 You have container data and must use it to answer the query.
                 """,
@@ -300,22 +339,42 @@ def process_container_query(
 
 
 def generate_response(
-    message_body: str, whatsapp_id: str, user_name: str, memory: Any = None
+    message_body: str, whatsapp_id: str, user_name: str
 ) -> str:
     """Generate a response using OpenAI Assistant with improved context management."""
     try:
-        # Always convert message to uppercase for container ID extraction, but keep original for other processing
+        # Store original message for processing
+        original_message = message_body
+        
+        # Convert to uppercase for container ID extraction
         message_body_upper = message_body.upper()
 
-        # Update in-memory chat history
+        # Get or create chat history and memory
         chat_history, is_new_user = get_or_create_chat_history(whatsapp_id)
+        conversation_memory = get_or_create_memory(whatsapp_id)
 
-        # Detect language of the message
-        language = detect_language(message_body_upper)
-        logger.info(f"Detected language: {language}")
+        # Handle language detection and persistence
+        stored_language = get_user_language(whatsapp_id)
+        current_message_language = detect_language(original_message)
+        
+        # If this is a new user or we don't have a language preference stored,
+        # set the language based on the current message
+        if is_new_user or not stored_language:
+            logger.info(f"Setting initial language for user {whatsapp_id} to {current_message_language}")
+            set_user_language(whatsapp_id, current_message_language)
+            language = current_message_language
+        else:
+            # Use the stored language preference
+            language = stored_language
+            
+        logger.info(f"Using language: {language} for response (detected: {current_message_language})")
 
-        # Add user message to history
-        chat_history.add_message(HumanMessage(content=message_body_upper))
+        # Add user message to history and memory
+        chat_history.add_message(HumanMessage(content=original_message))
+        conversation_memory.save_context(
+            {"input": original_message},
+            {"output": ""}  # Will be updated with assistant's response
+        )
 
         # Check if it's a container-related query
         is_container = is_container_query(message_body_upper)
@@ -327,42 +386,55 @@ def generate_response(
                 message_body_upper, whatsapp_id, language, chat_history
             )
 
-            # If we have a container response, add to history and return
+            # If we have a container response, add to history and memory
             if container_response:
                 chat_history.add_message(AIMessage(content=container_response))
+                conversation_memory.save_context(
+                    {"input": original_message},
+                    {"output": container_response}
+                )
                 return container_response
 
-            # If no container ID found, we'll ask for one via the assistant
-            logger.info("No container ID found, asking via assistant")
-
         # Check if it's a company knowledge query
-        is_company_info = is_company_knowledge_query(message_body_upper)
+        is_company_info = is_company_knowledge_query(original_message)
+        logger.info(f"Is company knowledge query: {is_company_info}")
+        
         if is_company_info:
             company_response = process_company_knowledge_query(
-                message_body_upper, language
+                original_message, language
             )
             if company_response:
                 chat_history.add_message(AIMessage(content=company_response))
+                conversation_memory.save_context(
+                    {"input": original_message},
+                    {"output": company_response}
+                )
                 return company_response
+
+        # Get conversation context from memory
+        memory_variables = conversation_memory.load_memory_variables({})
+        chat_context = memory_variables.get("chat_history", "")
 
         # Get or create thread for the user
         thread_id = get_or_create_thread(whatsapp_id)
         logger.info(f"Using thread ID: {thread_id}")
 
-        # Add message to the thread
+        # Add message to the thread with context
         client.beta.threads.messages.create(
-            thread_id=thread_id, role="user", content=message_body_upper
+            thread_id=thread_id,
+            role="user",
+            content=f"Previous context: {chat_context}\n\nCurrent message: {original_message}"
         )
 
         # Define system instructions for the assistant with stronger language enforcement
         system_prompt = f"""
         You are a helpful WhatsApp assistant for CMA Beirut Terminal.
         Your name is C-Bot.
-        CRITICAL INSTRUCTION: You MUST respond ONLY in the user's language which is: {language}. 
+        CRITICAL INSTRUCTION: You MUST respond ONLY in this language: {language}. 
         Never switch languages or mix languages in your response.
         User's name: {user_name}.
 
-        Maintain conversation context and refer back to previous messages when appropriate.
+        Maintain conversation context from previous messages: {chat_context}
         
         IMPORTANT: If the user asks about a container or tracking, ALWAYS request a valid container ID in the format ABCD1234567 (4 letters followed by 7 digits).
         DO NOT provide container information without a valid container ID.
@@ -393,8 +465,12 @@ def generate_response(
         for message in messages.data:
             if message.role == "assistant":
                 response = message.content[0].text.value
-                # Add to chat history
+                # Add to chat history and memory
                 chat_history.add_message(AIMessage(content=response))
+                conversation_memory.save_context(
+                    {"input": original_message},
+                    {"output": response}
+                )
                 return response
 
         return "I'm sorry, I couldn't generate a response. Please try again."

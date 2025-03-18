@@ -4,7 +4,7 @@ import re
 
 import requests
 from flask import current_app, jsonify
-from langchain_core.chat_history import InMemoryChatMessageHistory
+
 
 from app.services.openai_service import generate_response
 
@@ -79,11 +79,8 @@ def process_whatsapp_message(body):
     # Keep original case for message processing
     message_body = message["text"]["body"]
 
-    # Create a new in-memory chat history
-    memory = InMemoryChatMessageHistory()
-
-    # OpenAI Integration with original message case preserved
-    response = generate_response(message_body, wa_id, name, memory)
+    # OpenAI Integration - pass the full message intact to ensure proper language detection
+    response = generate_response(message_body, wa_id, name)
     response = process_text_for_whatsapp(response)
 
     data = get_text_message_input(wa_id, response)
