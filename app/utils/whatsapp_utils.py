@@ -5,7 +5,6 @@ import re
 import requests
 from flask import current_app, jsonify
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.runnables.history import RunnableWithMessageHistory
 
 from app.services.openai_service import generate_response
 
@@ -28,11 +27,6 @@ def get_text_message_input(recipient, text):
     )
 
 
-# def generate_response(response):
-#     # Return text in uppercase
-#     return response.upper()
-
-
 def send_message(data):
     headers = {
         "Content-type": "application/json",
@@ -43,8 +37,8 @@ def send_message(data):
 
     try:
         response = requests.post(
-            url, data=data, headers=headers, timeout=1
-        )  # 10 seconds timeout as an example
+            url, data=data, headers=headers, timeout=10
+        )  # 10 seconds timeout
         response.raise_for_status()  # Raises an HTTPError if the HTTP request returned an unsuccessful status code
     except requests.Timeout:
         logging.error("Timeout occurred while sending message")
@@ -81,21 +75,18 @@ def process_text_for_whatsapp(text):
 def process_whatsapp_message(body):
     wa_id = body["entry"][0]["changes"][0]["value"]["contacts"][0]["wa_id"]
     name = body["entry"][0]["changes"][0]["value"]["contacts"][0]["profile"]["name"]
-    # logging.info(body)
-    # logging.info(f"Creating new thread for {name} with wa_id {wa_id}")
     message = body["entry"][0]["changes"][0]["value"]["messages"][0]
+    # Keep original case for message processing
     message_body = message["text"]["body"]
 
-    #  implement custom function here
-    # response = generate_response(message_body)
+    # Create a new in-memory chat history
     memory = InMemoryChatMessageHistory()
 
-    # OpenAI Integration
+    # OpenAI Integration with original message case preserved
     response = generate_response(message_body, wa_id, name, memory)
     response = process_text_for_whatsapp(response)
 
     data = get_text_message_input(wa_id, response)
-    # data = get_text_message_input(current_app.config["RECIPIENT_WAID"], response)
     send_message(data)
 
 

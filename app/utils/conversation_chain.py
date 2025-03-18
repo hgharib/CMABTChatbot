@@ -1,158 +1,220 @@
-import os
-import sys
 import json
-from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.output_parsers import PydanticOutputParser
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables.history import RunnableWithMessageHistory
+import logging
+import os
+import re
+import sys
+from typing import Any, Dict, Optional
+import xmltodict
+import requests
+from dotenv import load_dotenv
+from langchain.output_parsers import ResponseSchema, StructuredOutputParser
+from langchain.prompts import PromptTemplate
+
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, Field
+
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-# Dictionary to store chat histories
-chat_histories = {}
+# Load environment variables
+load_dotenv()
 
-
-def get_session_history(session_id: str) -> InMemoryChatMessageHistory:
-    if session_id not in chat_histories:
-        chat_histories[session_id] = InMemoryChatMessageHistory()
-    return chat_histories[session_id]
-
-
-# Initialize the language model
-llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
-
-# Create the Runnable with Message History
-conversation_chain = RunnableWithMessageHistory(llm, get_session_history)
-
-
-# Define the response schema using Pydantic
-class TrackingInfo(BaseModel):
-    container_id: str = Field(
-        ..., description="The unique identifier of the container."
-    )
-    movements: list = Field(..., description="List of movements for the container.")
-    latest_movement: dict = Field(..., description="Details of the latest movement.")
-    earliest_movement: dict = Field(
-        ..., description="Details of the earliest movement."
-    )
-    current_status: str = Field(..., description="Current status of the container.")
-    container_size: str = Field(..., description="Size of the container.")
-
-
-# Initialize the output parser with the defined schema
-output_parser = PydanticOutputParser(pydantic_object=TrackingInfo)
-
-# Define the prompt template
-prompt_template = ChatPromptTemplate.from_template(
-    "Given the following tracking data, provide a structured response:\n\n"
-    "{tracking_data}\n\n"
-    "Format the response as follows:\n\n"
-    "{format_instructions}"
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+logger = logging.getLogger(__name__)
 
 
-def get_container_response(
-    user_query: str, tracking_info: dict, memory: RunnableWithMessageHistory
-) -> str:
+# Regular expression for container ID validation
+CONTAINER_ID_PATTERN = r"[A-Za-z]{4}\d{7}"
+
+
+def validate_container_id(container_id: str) -> bool:
+    """Validate container ID format."""
+    # Always convert to uppercase before validation
+    container_id = container_id.upper()
+    return bool(
+        re.match(r"^[A-Z]{4}\d{7}$", container_id)
+    )  # Full string match for validation
+
+
+def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
     """
-    Fetch tracking data, generate a structured response, and store it in memory.
+    Fetches container tracking data from the API and returns it in a structured format.
 
     Parameters:
-      user_query (str): The user's query.
-      tracking_info (dict): The formatted tracking data.
-      memory (RunnableWithMessageHistory): The chatbot memory.
+      container_id (str): The unique identifier of the container.
 
     Returns:
-      str: An AI-generated, human-readable response.
+      dict: A dictionary containing tracking details or an error message.
     """
-    if "error" in tracking_info:
-        return tracking_info["error"]
+    # Always ensure container ID is uppercase
+    container_id = container_id.upper()
 
-    # ✅ Store container details in memory for future questions
-    memory.add_user_message(user_query)
-    memory.add_ai_message(json.dumps(tracking_info))
+    API_BASE_URL = os.getenv("TRACKING_API_URL")
+    if not API_BASE_URL:
+        return {"error": "Tracking API URL is not configured properly."}
 
-    # Prepare tracking data for the AI
-    latest_move = tracking_info["latest_movement"]
-    movements_summary = "\n".join(
-        [
-            f"- {m['time_completed']}: {m['move_kind']} from {m['from_position']} to {m['to_position']}"
-            for m in tracking_info["movements"][-5:]
-        ]  # Show last 5 movements
-    )
+    client_id = os.getenv("CF_CLIENT_ID")
+    client_secret = os.getenv("CF_CLIENT_SECRET")
+    db_user = os.getenv("DB_USERNAME")
+    db_pass = os.getenv("DB_PASSWORD")
 
-    prompt = ChatPromptTemplate.from_template(
-        "You are a helpful AI assistant for CMA CGM Beirut Terminal. Your name is C-Bot. Based on the following tracking information, "
-        "rephrase it into a natural, user-friendly response:\n\n"
-        "Container ID: {container_id}\n"
-        "Current Status: {current_status}\n"
-        "Latest Movement: {latest_time}: {latest_kind} from {latest_from} to {latest_to}\n"
-        "Recent Movements:\n{movements_summary}\n\n"
-        "User Query: {user_query}\n\n"
-        "Generate a friendly and informative response."
-    )
+    if not all([client_id, client_secret, db_user, db_pass]):
+        return {"error": "Tracking API credentials are not configured properly."}
 
-    formatted_prompt = prompt.format_prompt(
-        container_id=tracking_info["container_id"],
-        current_status=tracking_info["current_status"],
-        latest_time=latest_move["time_completed"],
-        latest_kind=latest_move["move_kind"],
-        latest_from=latest_move["from_position"],
-        latest_to=latest_move["to_position"],
-        movements_summary=movements_summary,
-        user_query=user_query,
-    )
+    try:
+        if not validate_container_id(container_id):
+            return {"error": "Invalid container ID format. Must be ABCD1234567."}
 
-    # ✅ Use AI Model to Generate a Natural Response
-    ai_response = llm.invoke(formatted_prompt.to_messages())
+        full_url = f"{API_BASE_URL}&PARM_Container={container_id}"
 
-    return ai_response.content  # Return the AI-generated response
+        headers = {
+            "CF-Access-Client-Id": client_id,
+            "CF-Access-Client-Secret": client_secret,
+        }
 
+        response = requests.get(
+            full_url, headers=headers, auth=(db_user, db_pass), timeout=20
+        )
+        response.raise_for_status()
+        json_data = xmltodict.parse(response.text)
 
-# def get_container_response(user_query: str, tracking_info: str) -> str:
-#     """
-#     Directly return tracking information if available.
-#     If no tracking info is found, return an appropriate fallback message.
-#     """
-#     if tracking_info.strip():
-#         return tracking_info
+        if response.status_code == 200:
+            logging.info(json_data)
+            return json_data
 
-#     return "I'm sorry, but I couldn't find tracking information for your container. Please double-check the container ID or contact support."
+        elif response.status_code == 404:
+            return {"error": "Container not found. Please check the ID and try again."}
+        else:
+            logger.error(f"API error: {response.status_code} - {response.text}")
+            return {
+                "error": f"Error retrieving container data. Status code: {response.status_code}"
+            }
+
+    except Exception as e:
+        logger.error(f"Error fetching container data: {e}")
+        return {
+            "error": "Error connecting to the container database. Please try again later."
+        }
 
 
-# def get_container_response(user_query: str, tracking_info: str) -> str:
-#     """
-#     Generate a response using the unified bot prompt for container tracking queries.
-#     If tracking information exists, it is passed as context to the prompt.
-#     """
-#     context = (
-#         f"Tracking Information: {tracking_info}"
-#         if tracking_info.strip()
-#         else "No tracking information available."
-#     )
-#     prompt = BOT_PROMPT.format(context=context, question=user_query)
-#     response = llm.invoke(prompt)
-#     return response.content
+def get_container_response(container_id: str, language: str = "en") -> str:
+    """Get formatted container information."""
+    # Always ensure container ID is uppercase
+    container_id = container_id.upper()
+
+    try:
+        # Define the expected output format
+        response_schemas = [
+            ResponseSchema(name="container_id", description="The ID of the container"),
+            ResponseSchema(
+                name="status", description="Current status of the container"
+            ),
+            ResponseSchema(
+                name="location", description="Current location of the container"
+            ),
+            ResponseSchema(name="arrival_date", description="Expected arrival date"),
+            ResponseSchema(name="departure_date", description="Departure date"),
+            ResponseSchema(
+                name="contents", description="Brief description of container contents"
+            ),
+            ResponseSchema(
+                name="human_readable_summary",
+                description="A concise, user-friendly summary of the container information",
+            ),
+        ]
+
+        # Create the parser
+        output_parser = StructuredOutputParser.from_response_schemas(response_schemas)
+        format_instructions = output_parser.get_format_instructions()
+
+        # Fetch raw container data
+        container_data = fetch_dynamic_tracking_info(container_id)
+
+        if "error" in container_data:
+            return container_data["error"]
+
+        # Define template based on language with explicit language instruction
+        if language.lower() in ["ar", "arabic"]:
+            template = """
+            أنت مساعد لشركة شحن. تم تزويدك ببيانات حول حاوية الشحن.
+            
+            بيانات الحاوية:
+            {container_data}
+            
+            قم بإنشاء رد منظم مع معلومات مفيدة للعميل.
+            
+            IMPORTANT: You MUST respond in Arabic only.
+            
+            {format_instructions}
+            """
+        elif language.lower() in ["fr", "french"]:
+            template = """
+            Vous êtes un assistant pour une compagnie d'expédition. Des données relatives à un conteneur d'expédition vous ont été fournies.
+            
+            Données du conteneur:
+            {container_data}
+            
+            Créez une réponse structurée avec des informations utiles pour le client.
+            
+            IMPORTANT: You MUST respond in French only.
+            
+            {format_instructions}
+            """
+        else:
+            template = """
+            You are a shipping company assistant. You have been provided with data about a shipping container.
+            
+            Container data:
+            {container_data}
+            
+            Create a structured response with useful information for the customer.
+            
+            IMPORTANT: You MUST respond in English only.
+            
+            {format_instructions}
+            """
+
+        # Create the prompt
+        prompt = PromptTemplate(
+            template=template,
+            input_variables=["container_data"],
+            partial_variables={"format_instructions": format_instructions},
+        )
+
+        # Format the prompt
+        formatted_prompt = prompt.format(
+            container_data=json.dumps(container_data, ensure_ascii=False)
+        )
+
+        # Send to LLM
+        llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
+        response = llm.invoke(formatted_prompt)
+
+        # Parse the output
+        structured_output = output_parser.parse(response.content)
+
+        # Return the human-readable summary
+        return structured_output.get(
+            "human_readable_summary", "Container information processed successfully."
+        )
+
+    except Exception as e:
+        logger.error(f"Error generating container response: {e}")
+        return "I'm sorry, I couldn't process the container information at this time."
 
 
-# def get_normal_response(user_query: str) -> str:
-#     """
-#     Generate a response using the unified bot prompt for general inquiries.
-#     """
-#     context = "General Inquiry - Provide assistance based on company knowledge."
-#     prompt = BOT_PROMPT.format(context=context, question=user_query)
-#     response = llm.invoke(prompt)
-#     return response.content
-
-
-# def get_response(user_query: str, tracking_info: str) -> str:
-#     """
-#     Generate a response using the unified bot prompt.
-#     If tracking_info exists, provide it in the context.
-#     """
-#     context = tracking_info if tracking_info.strip() else "General Inquiry"
-#     prompt = BOT_PROMPT.format(context=context, question=user_query)
-#     response = llm.invoke(prompt)
-#     return response.content
+def extract_container_id(message: str) -> Optional[str]:
+    """Extract container ID from message if present."""
+    # Always convert message to uppercase for consistent matching
+    message_upper = message.upper()
+    # Use search instead of match to find the pattern anywhere in the message
+    match = re.search(CONTAINER_ID_PATTERN, message_upper)
+    logger.info(f"Attempting to extract container ID from: {message}")
+    if match:
+        container_id = match.group(0)  # Already in uppercase from message_upper
+        logger.info(f"Container ID extracted: {container_id}")
+        return container_id
+    logger.info("No container ID found in message")
+    return None

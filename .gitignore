@@ -5,6 +5,7 @@ __pycache__/
 # C extensions
 *.so
 
+/faiss_index/
 /venv/
 *.pdf
 *.xlsx
