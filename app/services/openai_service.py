@@ -5,17 +5,16 @@ from datetime import datetime, timedelta
 from typing import Optional, Tuple
 
 from dotenv import load_dotenv
-from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain.memory import ConversationSummaryBufferMemory
+from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-# Import container utilities
 from app.utils.company_knowledge import company_knowledge
-from app.utils.conversation_chain import (
+from app.utils.container_knowledge import (
     extract_container_id,
     fetch_dynamic_tracking_info,
     validate_container_id,
