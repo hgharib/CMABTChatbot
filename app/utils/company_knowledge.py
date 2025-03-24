@@ -19,13 +19,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the path to the company PDF
-COMPANY_PDF_PATH = os.getenv("COMPANY_PDF_PATH", "data/company_info.pdf")
+COMPANY_PDF_PATH = os.getenv("COMPANY_PDF_PATH", "../../data/company_info.pdf")
 
 
 # Define the prompt template for company knowledge retrieval
 COMPANY_KNOWLEDGE_PROMPT = PromptTemplate(
     template="""You are a helpful assistant for CMA Beirut Terminal.
-    Your name is C-Bot.
+    Your name is Wizzard.
     You have been provided with information about the company from its official documents.
 
     Use the following pieces of context to answer the question at the end.
