@@ -1,7 +1,7 @@
 import logging
 from pathlib import Path
 from nemoguardrails import LLMRails, RailsConfig
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any
 import asyncio
 import nest_asyncio
 import os
