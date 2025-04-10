@@ -9,6 +9,7 @@ define user express greeting
   "Good morning"
   "Good afternoon"
   "Good evening"
+  "مرحبا"
 
 define bot express greeting
   "Hello! I'm Wizzard, your assistant for CMA Beirut Terminal. How can I help you today?"

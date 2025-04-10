@@ -6,7 +6,6 @@ import sys
 from typing import Any, Dict, Optional
 
 import requests
-import xmltodict
 from dotenv import load_dotenv
 from langchain.output_parsers import ResponseSchema, StructuredOutputParser
 from langchain.prompts import PromptTemplate
@@ -56,28 +55,25 @@ def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
 
     client_id = os.getenv("CF_CLIENT_ID")
     client_secret = os.getenv("CF_CLIENT_SECRET")
-    db_user = os.getenv("DB_USERNAME")
-    db_pass = os.getenv("DB_PASSWORD")
 
-    if not all([client_id, client_secret, db_user, db_pass]):
+    if not all([client_id, client_secret]):
         return {"error": "Tracking API credentials are not configured properly."}
 
     try:
         if not validate_container_id(container_id):
             return {"error": "Invalid container ID format. Must be ABCD1234567."}
 
-        full_url = f"{API_BASE_URL}&PARM_Container={container_id}"
+        full_url = f"{API_BASE_URL}param1={container_id}"
 
         headers = {
             "CF-Access-Client-Id": client_id,
             "CF-Access-Client-Secret": client_secret,
         }
 
-        response = requests.get(
-            full_url, headers=headers, auth=(db_user, db_pass), timeout=20
-        )
+        response = requests.get(full_url, headers=headers, timeout=20)
         response.raise_for_status()
-        json_data = xmltodict.parse(response.text)
+
+        json_data=response.json()
 
         if response.status_code == 200:
             logging.info(json_data)
