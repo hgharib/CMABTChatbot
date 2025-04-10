@@ -1,20 +1,45 @@
 import logging
 import os
 
-from openai import OpenAI
 from dotenv import load_dotenv
+from openai import OpenAI
 
-# Import the company knowledge utilities
 from app.utils.company_knowledge import company_knowledge
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 # OpenAI Client
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+
+def is_company_knowledge_query(message: str) -> bool:
+    """Determine if the message is asking about company information."""
+    try:
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",  # Using mini for faster classification
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about company information, policies, procedures, services, documents, facilities, terminal area, contacts, location, hours of operation, or general information that might be found in a company knowledge base.",
+                },
+                {"role": "user", "content": message},
+            ],
+            max_tokens=5,
+        )
+        result = response.choices[0].message.content.strip().lower()
+        logger.info(f"AI classification of company knowledge query: {result}")
+        return result == "yes"
+    except Exception as e:
+        logger.error(f"Error classifying company query: {e}")
+        return False
+
 
 def process_company_knowledge_query(message: str, language: str) -> str:
     """Process a company knowledge query and generate a response in the correct language."""

@@ -1,21 +1,30 @@
 import logging
+import os
+import sys
 from datetime import datetime, timedelta
 from typing import Optional, Tuple
 
+from dotenv import load_dotenv
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 
 # Configure logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger(__name__)
+
+# Load environment variables
+load_dotenv()
 
 # In-memory storage for chat histories, memory buffers, and user contexts
 chat_histories = {}
 conversation_memories = {}
 last_activity = {}
-container_contexts = {}  # Store container IDs for context
-user_languages = {}  # Store user's preferred language
 INACTIVE_THRESHOLD_MINUTES = 10  # Reset chat history after 10 minutes of inactivity
+
 
 def cleanup_inactive_chats() -> None:
     """Remove chat histories for users inactive for more than the threshold."""
@@ -32,9 +41,13 @@ def cleanup_inactive_chats() -> None:
             del chat_histories[user_id]
         if user_id in conversation_memories:
             del conversation_memories[user_id]
+        from app.services.language_service import user_languages
+
         if user_id in user_languages:
             del user_languages[user_id]
         # Also remove from container contexts if present
+        from app.services.container_service import container_contexts
+
         container_key = f"container_{user_id}"
         if container_key in container_contexts:
             del container_contexts[container_key]
@@ -76,51 +89,3 @@ def get_or_create_memory(whatsapp_id: str) -> ConversationSummaryBufferMemory:
         )
 
     return conversation_memories[whatsapp_id]
-
-
-def get_user_language(whatsapp_id: str) -> Optional[str]:
-    """Get stored user language preference."""
-    return user_languages.get(whatsapp_id, None)
-
-
-def set_user_language(whatsapp_id: str, language: str) -> None:
-    """Set user language preference."""
-    user_languages[whatsapp_id] = language
-    # Update activity timestamp
-    last_activity[whatsapp_id] = datetime.now()
-
-
-def store_container_context(whatsapp_id: str, container_id: str) -> None:
-    """Store the container ID in context for follow-up questions."""
-    # Store in in-memory dictionary (always uppercase)
-    key = f"container_{whatsapp_id}"
-    container_contexts[key] = container_id.upper()
-    # Update activity timestamp
-    last_activity[whatsapp_id] = datetime.now()
-
-
-def get_container_context(whatsapp_id: str) -> Optional[str]:
-    """Get the container ID from context for the user."""
-    # Get from in-memory dictionary
-    key = f"container_{whatsapp_id}"
-    return container_contexts.get(key, None)
-
-
-def get_or_create_thread(whatsapp_id: str) -> str:
-    """Get an existing thread ID or create a new one."""
-    # Since we're using in-memory storage, if there's no thread ID stored yet,
-    # create a new one and store it
-    thread_key = f"thread_{whatsapp_id}"
-
-    if thread_key in chat_histories:
-        return chat_histories[thread_key]
-
-    # Create a thread_id and store it
-    from openai import OpenAI
-    import os
-    
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-    thread = client.beta.threads.create()
-    thread_id = thread.id
-    chat_histories[thread_key] = thread_id
-    return thread_id

@@ -1,18 +1,13 @@
-# Main application entry point
 import logging
 import os
-import sys
+
 from dotenv import load_dotenv
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-
 from app import create_app
-from app.services.guardrails_service import GuardrailsService
-from app.services.openai_service import register_guardrail_actions
+from app.services.guardrails_service import initialize_guardrails
 
 # Load environment variables
 load_dotenv()
-
 
 # Create the application instance
 app = create_app()
@@ -25,14 +20,21 @@ if __name__ == "__main__":
     )
     logger = logging.getLogger(__name__)
     logger.info("Flask app started")
-
-    # Initialize guardrails
-    guardrails = GuardrailsService()
-    logger.info("NeMo Guardrails initialized")
-
-    # Register custom actions for guardrails
-    register_guardrail_actions()
-    logger.info("Guardrail actions registered")
+    
+    # Initialize NeMo Guardrails
+    guardrails_initialized = initialize_guardrails()
+    if guardrails_initialized:
+        logger.info("NeMo Guardrails initialized")
+        
+        # Register custom actions
+        from app.guardrails.actions import get_company_info, get_container_info
+        from app.services.guardrails_service import rails
+        
+        logger.info("Registered action: get_container_info")
+        logger.info("Registered action: get_company_info")
+        logger.info("Guardrail actions registered")
+    else:
+        logger.warning("NeMo Guardrails initialization failed - falling back to Assistant API only")
 
     # Log the usage of improved memory and context management
     logger.info(

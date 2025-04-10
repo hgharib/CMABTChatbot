@@ -1,29 +1,27 @@
 import logging
-import os
-import sys
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
-from openai import OpenAI
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-
-# Import local services and utilities
-from app.services.memory_service import (
-    get_or_create_chat_history,
-    get_or_create_memory,
-    get_user_language,
-    set_user_language,
-    get_container_context,
+from app.services.assistant_service import get_assistant_response, get_or_create_thread
+from app.services.company_service import (
+    is_company_knowledge_query,
+    process_company_knowledge_query,
 )
+from app.services.container_service import (
+    get_container_context,
+    is_container_query,
+    process_container_query,
+)
+from app.services.guardrails_service import process_message
 from app.services.language_service import (
     detect_language,
-    is_container_query,
-    is_company_knowledge_query,
+    get_user_language,
+    set_user_language,
 )
-from app.services.container_service import process_container_query
-from app.services.company_service import process_company_knowledge_query
-from app.services.guardrails_service import GuardrailsService
+
+# Load our refactored services
+from app.services.memory_service import get_or_create_chat_history, get_or_create_memory
 
 # Load environment variables
 load_dotenv()
@@ -34,29 +32,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# OpenAI Client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-
-# Initialize guardrails service
-guardrails = GuardrailsService()
-
-
-# Register custom actions for guardrails
-def register_guardrail_actions():
-    from app.utils.container_knowledge import fetch_dynamic_tracking_info
-    from app.utils.company_knowledge import company_knowledge
-
-    actions = {
-        "get_container_info": lambda container_id: fetch_dynamic_tracking_info(
-            container_id
-        ),
-        "get_company_info": lambda query: company_knowledge.generate_answer(query),
-    }
-    guardrails.register_actions(actions)
-
 
 def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> str:
-    """Generate a response using Guardrails with improved context management."""
+    """Generate a response using OpenAI Assistant with improved context management."""
     try:
         # Store original message for processing
         original_message = message_body
@@ -132,54 +110,58 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         memory_variables = conversation_memory.load_memory_variables({})
         chat_context = memory_variables.get("chat_history", "")
 
-        # Prepare additional context for guardrails
+        # Log container ID for debugging
         container_id = get_container_context(whatsapp_id)
+        logger.info(f"This is the container ID{container_id}")
+
+        # Log guardrail context for debugging
         guardrail_context = {
             "user_name": user_name,
-            "chat_history": chat_context,
+            "chat_history": chat_history.messages,
             "language": language,
         }
-        logger.info(f"This is the container ID{container_id}")
         logger.info(f"This is the guardrail context{guardrail_context}")
-        if container_id:
-            guardrail_context["container_id"] = container_id
 
-        # Process the message through guardrails
+        # Try to get a response using guardrails first
         logger.info(
             f"Calling guardrails.process_message() with input: {original_message}"
         )
-        response = guardrails.process_message(
-            message=original_message,
-            user_id=whatsapp_id,
+        guardrail_response = process_message(original_message, language)
+
+        if guardrail_response:
+            logger.info(
+                f"Response from guardrails.process_message(): {guardrail_response}"
+            )
+            chat_history.add_message(AIMessage(content=guardrail_response))
+            conversation_memory.save_context(
+                {"input": original_message}, {"output": guardrail_response}
+            )
+            return guardrail_response
+
+        # If guardrails didn't provide a response, fall back to the Assistant API
+        logger.info("No response from guardrails, falling back to Assistant API")
+
+        # Get or create thread for the user
+        thread_id = get_or_create_thread(whatsapp_id)
+        logger.info(f"Using thread ID: {thread_id}")
+
+        # Get response from OpenAI Assistant
+        response = get_assistant_response(
+            thread_id=thread_id,
+            original_message=original_message,
+            user_name=user_name,
             language=language,
-            context=guardrail_context,
+            chat_context=chat_context,
         )
 
-        logger.info(f"Response from guardrails.process_message(): {response}")
-
-        # If guardrails returned an empty response, use fallback
-        if not response or response.strip() == "":
-            if language == "ar":
-                response = "أنا ويزارد، مساعدك لمحطة سي إم إيه بيروت. كيف يمكنني مساعدتك اليوم؟"
-            elif language == "fr":
-                response = "Je suis Wizzard, votre assistant pour le terminal CMA Beyrouth. Comment puis-je vous aider aujourd'hui?"
-            else:
-                response = "I'm Wizzard, your assistant for CMA Beirut Terminal. How can I help you today?"
-
-        # Add assistant response to chat history and memory
-        try:
-            chat_history.add_message(AIMessage(content=response))
-            conversation_memory.save_context(
-                {"input": original_message}, {"output": response}
-            )
-        except Exception as e:
-            logger.error(f"Error adding to chat history: {e}")
+        # Add to chat history and memory
+        chat_history.add_message(AIMessage(content=response))
+        conversation_memory.save_context(
+            {"input": original_message}, {"output": response}
+        )
 
         return response
 
     except Exception as e:
         logger.error(f"Error generating response: {e}")
-        return "Sorry, an error occurred. Please try again later."
-
-
-# print(generate_response("Hello", "96170484713", "96170484713"))
+        return "Sorry, an error occurred."

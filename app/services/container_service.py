@@ -1,23 +1,84 @@
 import logging
 import os
+from datetime import datetime
 from typing import Optional
 
-from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.messages import HumanMessage, AIMessage
-from openai import OpenAI
 from dotenv import load_dotenv
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from openai import OpenAI
 
-# Import from local modules
-from app.utils.container_knowledge import extract_container_id, validate_container_id, fetch_dynamic_tracking_info
+from app.utils.container_knowledge import (
+    extract_container_id,
+    fetch_dynamic_tracking_info,
+    validate_container_id,
+)
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 # OpenAI Client
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+# Container ID regex pattern - this will be used for validation
+CONTAINER_ID_PATTERN = r"^[A-Z]{4}\d{7}$"
+
+# Store container IDs for context
+container_contexts = {}  # Store container IDs for context
+
+
+def is_container_query(message: str) -> bool:
+    """Determine if the message is asking about container information."""
+    # First, check if there's a container ID pattern in the message
+    container_id = extract_container_id(message)
+    if container_id:
+        logger.info(f"Message contains container ID: {container_id}")
+        return True
+
+    # If no container ID, use AI to classify the intent
+    try:
+        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",  # Using mini for faster classification
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question.",
+                },
+                {"role": "user", "content": message},
+            ],
+            max_tokens=5,
+        )
+        result = response.choices[0].message.content.strip().lower()
+        logger.info(f"AI classification of container query: {result}")
+        return result == "yes"
+    except Exception as e:
+        logger.error(f"Error classifying query: {e}")
+        return False
+
+
+def store_container_context(whatsapp_id: str, container_id: str) -> None:
+    """Store the container ID in context for follow-up questions."""
+    # Store in in-memory dictionary (always uppercase)
+    key = f"container_{whatsapp_id}"
+    container_contexts[key] = container_id.upper()
+    # Update activity timestamp
+    from app.services.memory_service import last_activity
+
+    last_activity[whatsapp_id] = datetime.now()
+
+
+def get_container_context(whatsapp_id: str) -> Optional[str]:
+    """Get the container ID from context for the user."""
+    # Get from in-memory dictionary
+    key = f"container_{whatsapp_id}"
+    return container_contexts.get(key, None)
+
 
 def process_container_query(
     message: str,
@@ -26,9 +87,6 @@ def process_container_query(
     chat_history: InMemoryChatMessageHistory,
 ) -> Optional[str]:
     """Process a container-related query and generate a response."""
-    # Import here to avoid circular imports
-    from app.services.memory_service import get_container_context, store_container_context
-    
     # Extract container ID from the message if present (this will be uppercase)
     container_id = extract_container_id(message)
     logger.info(f"Extracted container ID: {container_id}")
@@ -60,6 +118,8 @@ def process_container_query(
                 )
 
         # Get previous messages for context
+        from langchain_core.messages import AIMessage, HumanMessage
+
         previous_messages = []
         for msg in chat_history.messages:
             if isinstance(msg, HumanMessage):
@@ -77,17 +137,6 @@ def process_container_query(
                 CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
                 Be concise and professional, focusing on the key information.
                 You have container data and must use it to answer the query.
-                
-                Pay special attention to follow-up questions about:
-                - Container status (full/empty)
-                - Load/discharge timestamps
-                - FCL/LCL status
-                - Position information
-                - Current location
-                - Container size/type
-                
-                Even if the user's question seems vague (like "was it full?"), 
-                understand from context that they are asking about the container.
                 """,
             }
         ]
@@ -105,6 +154,7 @@ def process_container_query(
         )
 
         # Generate response about the container using OpenAI
+        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         response = client.chat.completions.create(model="gpt-4o", messages=messages)
         return response.choices[0].message.content
 
