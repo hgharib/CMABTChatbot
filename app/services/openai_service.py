@@ -13,7 +13,7 @@ from app.services.container_service import (
     is_container_query,
     process_container_query,
 )
-from app.services.guardrails_service import process_message
+from app.services.guardrails_service import _process_with_guardrails
 from app.services.language_service import (
     detect_language,
     get_user_language,
@@ -63,7 +63,7 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             language = stored_language
 
         logger.info(
-            f"Using language: {language} for response (detected: {current_message_language})"
+            f"Using language: {language})"
         )
 
         # Add user message to history and memory
@@ -72,6 +72,31 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             {"input": original_message},
             {"output": ""},  # Will be updated with assistant's response
         )
+
+        # guardrail_context = {
+        #     "user_name": user_name,
+        #     "chat_history": chat_history.messages,
+        #     "language": language,
+        # }
+        # logger.info(f"This is the guardrail context{guardrail_context}")
+
+        # Try to get a response using guardrails first
+        # logger.info(f"Calling guardrails._process_with_guardrails() with input: {original_message}")
+        guardrail_response = _process_with_guardrails(original_message, user_name, whatsapp_id, language)
+
+        if guardrail_response:
+            logger.info(f"✅ Guardrails matched and returned: {guardrail_response}")
+
+            chat_history.add_message(AIMessage(content=guardrail_response))
+            conversation_memory.save_context(
+                {"input": original_message}, {"output": guardrail_response}
+            )
+            return guardrail_response
+        else:
+            logger.info("🚫 Guardrails found no matching flow, falling back to core logic...")
+
+        # If guardrails didn't provide a response, fall back to the Assistant API
+        logger.info("No response from guardrails, checking container query")
 
         # Check if it's a container-related query
         is_container = is_container_query(message_body_upper)
@@ -115,31 +140,7 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         logger.info(f"This is the container ID{container_id}")
 
         # Log guardrail context for debugging
-        guardrail_context = {
-            "user_name": user_name,
-            "chat_history": chat_history.messages,
-            "language": language,
-        }
-        logger.info(f"This is the guardrail context{guardrail_context}")
-
-        # Try to get a response using guardrails first
-        logger.info(
-            f"Calling guardrails.process_message() with input: {original_message}"
-        )
-        guardrail_response = process_message(original_message, language)
-
-        if guardrail_response:
-            logger.info(
-                f"Response from guardrails.process_message(): {guardrail_response}"
-            )
-            chat_history.add_message(AIMessage(content=guardrail_response))
-            conversation_memory.save_context(
-                {"input": original_message}, {"output": guardrail_response}
-            )
-            return guardrail_response
-
-        # If guardrails didn't provide a response, fall back to the Assistant API
-        logger.info("No response from guardrails, falling back to Assistant API")
+        
 
         # Get or create thread for the user
         thread_id = get_or_create_thread(whatsapp_id)

@@ -10,11 +10,21 @@ define user express greeting
   "Good afternoon"
   "Good evening"
   "مرحبا"
+  "سلام"
+  "السلام عليكم"
+  "صباح الخير"
+  "مساء الخير"
+  "اهلا"
+  "اهلا وسهلا"
+  "Bonjour"
+  "Salut"
+  "Bonsoir"
+  "Bonjour à tous"
+  "Coucou"
+  "Salutations"
 
 define bot express greeting
-  "Hello! I'm Wizzard, your assistant for CMA Beirut Terminal. How can I help you today?"
-  "Hi there! I'm Wizzard from CMA Beirut Terminal. What can I assist you with?"
-  "Welcome to CMA Beirut Terminal! I'm Wizzard, how may I help you?"
+  "Hello $name! I'm Wizzard, your assistant for CMA Beirut Terminal. How can I help you today?"
 
 define user ask about language capabilities
   "What languages do you speak?"
@@ -26,9 +36,16 @@ define user ask about language capabilities
   "Do you know arabic?"
   "Can you speak in arabic"
   "how many languages can you speak?"
+  "هل تتكلم العربية؟"
+  "ما هي اللغات التي تتحدثها؟"
+  "هل تفهم العربية؟"
+  "هل يمكنك التحدث باللغة العربية؟"
+  "Parlez-vous français?"
+  "Quelles langues parlez-vous?"
+  "Comprenez-vous le français?"
+  "Pouvez-vous parler en français?"
 
 define bot respond about language capabilities
-  "I can communicate fluently in English, Arabic, and French. Feel free to use whichever language you prefer."
   "I speak English, Arabic, and French fluently. Feel free to communicate in any of these languages."
 
 define user ask about identity
@@ -37,9 +54,19 @@ define user ask about identity
   "What are you?"
   "Tell me about yourself"
   "What is your name?"
+  "شو اسمك؟"
+  "ما هو اسمك؟"
+  "من أنت؟"
+  "ما أنت؟"
+  "أخبرني عن نفسك"
+  "هل يمكنك التعريف بنفسك؟"
+  "Comment vous appelez-vous?"
+  "Qui êtes-vous?"
+  "Qu'est-ce que vous êtes?"
+  "Parlez-moi de vous"
+  "Pouvez-vous vous présenter?"
 
 define bot respond about identity
-  "I'm Wizzard, the virtual assistant for CMA Beirut Terminal. I'm here to help with container tracking, shipping information, and answer questions about our services."
   "My name is Wizzard. I'm the virtual assistant for CMA Beirut Terminal, designed to assist you with your inquiries."
 
 define user ask about container tracking
@@ -49,10 +76,97 @@ define user ask about container tracking
   "Track container"
   "I want to track my container"
   "Track my shipment"
+  "Can you locate my container?"
+  "I need to know where my cargo is"
+  "What's the status of my container?"
+  "When will my container arrive?"
+  "بدي اعرف معلومات عن الكونتينر تبعي"
+  "كيف يمكنني تتبع حاويتي؟"
+  "أين حاويتي؟"
+  "هل يمكنك مساعدتي في العثور على شحنتي؟"
+  "تتبع الحاوية"
+  "أريد تتبع حاويتي"
+  "تتبع شحنتي"
+  "هل يمكنك تحديد موقع حاويتي؟"
+  "Comment puis-je suivre mon conteneur?"
+  "Où est mon conteneur?"
+  "Pouvez-vous m'aider à trouver mon expédition?"
+  "Suivre le conteneur"
+  "Je veux suivre mon conteneur"
+  "Suivre mon expédition"
+  "Pouvez-vous localiser mon conteneur?"
 
 define bot request container id
-  "I'd be happy to help you track your container. Could you please provide the container ID? It should be in the format of 4 letters followed by 7 numbers (e.g., ABCD1234567)."
-  "To track your container, I'll need the container ID. It's usually 4 letters followed by 7 numbers, like ABCD1234567. Can you provide that information?"
+  "Please go ahead and provide your container ID. It should be in the format of 4 letters followed by 7 numbers (e.g., ABCD1234567)."
+
+define user provide container id
+  "ABCD1234567"
+  "My container number is ABCD1234567"
+  "It's ABCD1234567"
+  "Yes, the container ID is TEMU7654321"
+  "ABCD1234567"
+  "Here is the container: ABCD1234567"
+  "This is my container ID: ABCD1234567"
+  "ABCD1234567"
+  "Sure, it's ABCD1234567"
+  "The ID is ABCD1234567"
+  "You can check ABCD1234567"
+  "رقم الحاوية هو ABCD1234567"
+  "ABCD1234567 هذا هو الرقم"
+  "الرقم ABCD1234567"
+  "Le numéro est ABCD1234567"
+  "Mon conteneur est ABCD1234567"
+  "ABCD1234567 s'il vous plaît"
+
+define user ask follow up container questions
+  "When was it discharged?"
+  "When was this container discharged?"
+  "What's the status of this container?"
+  "Where is this container now?"
+  "Is this container still at the terminal?"
+  "When was the container delivered?"
+  "Has it been delivered yet?"
+  "What was the last activity for this container?"
+  "Is it empty or full?"
+  "When did it arrive?"
+  "Is inspection required?"
+  "What vessel was it on?"
+  "What's the next step for this container?"
+  "Has this container been loaded yet?"
+  "متى تم تفريغ هذه الحاوية؟"
+  "ما هو وضع هذه الحاوية؟"
+  "أين هذه الحاوية الآن؟"
+  "هل تم تسليمها؟"
+  "هل هي فارغة أم ممتلئة؟"
+  "متى وصلت؟"
+  "هل تحتاج إلى تفتيش؟"
+  "Quand a-t-il été déchargé?"
+  "Quel est le statut de ce conteneur?"
+  "Où est ce conteneur maintenant?"
+  "A-t-il été livré?"
+  "Est-il vide ou plein?"
+  "Quand est-il arrivé?"
+  "Une inspection est-elle requise?"
+
+define user ask about company information
+  "What services do you offer?"
+  "Tell me about your company"
+  "Can you tell me about your terminal operations?"
+  "Where is the customs area?"
+  "Do you have container clearance?"
+  "Do you provide vessel scheduling?"
+  "What's your capacity?"
+  "What kind of shipments do you handle?"
+  "How many STS and RTGs the terminal has?"
+  "How many machines the terminal has?"
+  "هل لديكم خدمات الشحن؟"
+  "أين تقع مكاتب الإدارة؟"
+  "ما هي الخدمات التي تقدمونها؟"
+  "Quelles sont vos prestations?"
+  "Où se trouve la zone de dédouanement?"
+  "Parlez-moi de vos opérations."
+  "Quels sont vos horaires de service?"
+  "Proposez-vous un suivi des navires?"
 
 define flow greeting
   user express greeting
@@ -66,6 +180,38 @@ define flow identity
   user ask about identity
   bot respond about identity
 
-define flow container_tracking
+define flow container_tracking_initial
   user ask about container tracking
   bot request container id
+
+define flow container_tracking_with_id
+  user provide container id
+  $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
+  if $container_info.success
+    bot $container_info.data
+  else
+    bot "I couldn't retrieve information for this container. Please verify the container ID and try again."
+
+define flow container_id_direct
+  user matches container_id_pattern
+  $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
+  if $container_info.success
+    bot $container_info.data
+  else
+    bot "I couldn't retrieve information for this container. Please verify the container ID and try again."
+
+define flow follow_up_container_questions
+  user ask follow up container questions
+  $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
+  if $container_info.success
+    bot $container_info.data
+  else
+    bot "I'm sorry, I don't have enough information to answer your follow-up question. Please provide a container ID."
+    
+define flow company_info_query
+  user ask about company information
+  $company_info = execute get_company_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
+  if $company_info.success
+    bot $company_info.data
+  else
+    bot "I couldn't find specific information about your query. Is there something else I can help you with?"
