@@ -10,7 +10,6 @@ from langchain.output_parsers import ResponseSchema, StructuredOutputParser
 from langchain.prompts import PromptTemplate
 from langchain_openai import ChatOpenAI
 
-
 # Load environment variables
 load_dotenv()
 
@@ -89,9 +88,6 @@ def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
         return {
             "error": "Error connecting to the container database. Please try again later."
         }
-
-
-
 
 
 def get_container_response(container_id: str, language: str = "en") -> str:

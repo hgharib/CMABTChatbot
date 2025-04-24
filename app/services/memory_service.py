@@ -5,7 +5,6 @@ from typing import Tuple
 from dotenv import load_dotenv
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
-
 from langchain_openai import ChatOpenAI
 
 # Configure logging

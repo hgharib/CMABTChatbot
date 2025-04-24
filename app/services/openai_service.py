@@ -2,14 +2,14 @@ import logging
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from openai import OpenAI
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
+from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from app.services.assistant_service import get_assistant_response, get_or_create_thread
+
 from app.services.company_service import (
     is_company_knowledge_query,
     process_company_knowledge_query,

@@ -11,7 +11,6 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 from app.utils.vessel_knowledge import fetch_vessel_schedule_info
 
-
 # Load environment variables
 load_dotenv()
 
@@ -160,7 +159,7 @@ def process_vessel_query(
         client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         response = client.chat.completions.create(
             model="gpt-4o",  # Using mini for better speed
-            messages=messages, 
+            messages=messages,
         )
 
         return True, response.choices[0].message.content

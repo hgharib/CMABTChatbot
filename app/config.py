@@ -17,8 +17,12 @@ def load_configurations(app):
     app.config["DB_USERNAME"] = os.getenv("DB_USERNAME")  # Database Username
     app.config["DB_PASSWORD"] = os.getenv("DB_PASSWORD")  # Database Password
     app.config["CF_CLIENT_ID"] = os.getenv("CF_CLIENT_ID")  # Cloudflare Client ID
-    app.config["CF_CLIENT_SECRET"] = os.getenv("CF_CLIENT_SECRET")  # Cloudflare Client Secret
-    app.config["OPENAI_API_KEY"] = os.getenv("OPENAI_API_KEY")  # Explicitly include OpenAI API Key
+    app.config["CF_CLIENT_SECRET"] = os.getenv(
+        "CF_CLIENT_SECRET"
+    )  # Cloudflare Client Secret
+    app.config["OPENAI_API_KEY"] = os.getenv(
+        "OPENAI_API_KEY"
+    )  # Explicitly include OpenAI API Key
 
 
 def configure_logging():
