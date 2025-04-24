@@ -86,3 +86,4 @@ def process_company_knowledge_query(message: str, language: str) -> str:
     except Exception as e:
         logger.error(f"Error processing company knowledge query: {e}")
         return ""  # Return empty string to let the assistant handle it
+

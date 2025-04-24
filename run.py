@@ -7,7 +7,6 @@ import sys
 from dotenv import load_dotenv
 
 from app import create_app
-from app.services.guardrails_service import initialize_guardrails
 
 # Load environment variables
 load_dotenv()
@@ -45,23 +44,6 @@ if __name__ == "__main__":
     )
     logger = logging.getLogger(__name__)
     logger.info("Flask app started")
-
-    # Initialize NeMo Guardrails
-    guardrails_initialized = initialize_guardrails()
-    if guardrails_initialized:
-        logger.info("NeMo Guardrails initialized")
-
-        # Register custom actions
-        from app.guardrails.actions import (
-            get_company_info,
-            get_container_info,
-            get_vessel_info,
-        )
-        logger.info("Guardrail actions registered")
-    else:
-        logger.warning(
-            "NeMo Guardrails initialization failed - falling back to Assistant API only"
-        )
 
     # Handle Windows AsyncIO event loop policy to fix the overlapped future cancellation error
     if sys.platform == "win32":

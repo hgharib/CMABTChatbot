@@ -39,6 +39,7 @@ def is_vessel_query(message: str) -> bool:
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
+        logger.info(f"AI classification of Vessel query: {result}")
         return result == "yes"
     except Exception as e:
         logger.error(f"Error classifying vessel query: {e}")
@@ -162,7 +163,7 @@ def process_vessel_query(
             messages=messages, 
         )
 
-        return response.choices[0].message.content
+        return True, response.choices[0].message.content
 
     except Exception as e:
         logger.error(f"Error generating vessel schedule response: {e}")
