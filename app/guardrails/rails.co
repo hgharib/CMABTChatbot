@@ -218,7 +218,7 @@ define flow container_tracking_initial
 define flow container_tracking_with_id
   user provide container id
   $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
-  if $container_info.success
+  if $container_info
     bot $container_info.data
   else
     bot "I couldn't retrieve information for this container. Please verify the container ID and try again."
@@ -226,7 +226,7 @@ define flow container_tracking_with_id
 define flow container_id_direct
   user matches container_id_pattern
   $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
-  if $container_info.success
+  if $container_info
     bot $container_info.data
   else
     bot "I couldn't retrieve information for this container. Please verify the container ID and try again."
@@ -234,7 +234,7 @@ define flow container_id_direct
 define flow follow_up_container_questions
   user ask follow up container questions
   $container_info = execute get_container_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
-  if $container_info.success
+  if $container_info
     bot $container_info.data
   else
     bot "I'm sorry, I don't have enough information to answer your follow-up question. Please provide a container ID."
@@ -242,7 +242,7 @@ define flow follow_up_container_questions
 define flow company_info_query
   user ask about company information
   $company_info = execute get_company_info(query=$last_user_message, whatsapp_id=$whatsapp_id, language=$language)
-  if $company_info.success
+  if $company_info
     bot $company_info.data
   else
     bot "I couldn't find specific information about your query. Is there something else I can help you with?"
@@ -250,7 +250,7 @@ define flow company_info_query
 define flow vessel_schedule_query
   user ask about vessel schedule
   $vessel_info = execute get_vessel_info(query=$last_user_message, language=$language)
-  if $vessel_info.success
+  if $vessel_info
     bot $vessel_info.data
   else
     bot "I couldn't find specific information about your Vessel query. Is there something else I can help you with?"
