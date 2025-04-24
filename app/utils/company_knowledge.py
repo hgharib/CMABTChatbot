@@ -25,7 +25,7 @@ COMPANY_PDF_PATH = os.getenv("COMPANY_PDF_PATH", "../../data/company_info.pdf")
 # Define the prompt template for company knowledge retrieval
 COMPANY_KNOWLEDGE_PROMPT = PromptTemplate(
     template="""You are a helpful assistant for CMA Beirut Terminal.
-    Your name is Wizzard.
+    Your name is Zikqee.
     You have been provided with information about the company from its official documents.
 
     Use the following pieces of context to answer the question at the end.

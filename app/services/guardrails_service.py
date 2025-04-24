@@ -8,9 +8,7 @@ from nemoguardrails import LLMRails, RailsConfig
 load_dotenv()
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Guardrails configuration
@@ -33,7 +31,7 @@ def initialize_guardrails():
             )
             return False
 
-        logger.info(f"Loading guardrails configuration from: {GUARDRAILS_CONFIG_DIR}")
+        # logger.info(f"Loading guardrails configuration from: {GUARDRAILS_CONFIG_DIR}")
 
         # Load configuration
         rails_config = RailsConfig.from_path(GUARDRAILS_CONFIG_DIR)
@@ -99,7 +97,7 @@ def _process_with_guardrails(
         # Remove empty values
         context_vars = {k: v for k, v in context_vars.items() if v}
 
-        logger.info(f"🛠️ Running Guardrails with context vars: {context_vars}")
+        # logger.info(f"🛠️ Running Guardrails with context vars: {context_vars}")
 
         # Include context variables in a system message for the guardrails
         messages = [
@@ -109,15 +107,14 @@ def _process_with_guardrails(
 
         # Use the synchronous generate method as requested
         response = rails.generate(messages=messages)
-        logger.info(f"This is the response from the rails: {response}")
 
         # Process the response based on its type
         if isinstance(response, dict):
             content = response.get("content", "").strip()
-            logger.info(f"🧠 Guardrails returned: '{content}'")
+            # logger.info(f"🧠 Guardrails returned: '{content}'")
             return clean_guardrail_response(content) if content else None
         elif isinstance(response, str):
-            logger.info(f"🧠 Guardrails returned string: '{response}'")
+            # logger.info(f"🧠 Guardrails returned string: '{response}'")
             return response.strip() if response else None
 
         logger.warning(f"⚠️ Unexpected Guardrails response format: {type(response)}")

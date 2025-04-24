@@ -2,7 +2,6 @@ import json
 import logging
 import os
 import re
-import sys
 from typing import Any, Dict, Optional
 
 import requests
@@ -11,7 +10,6 @@ from langchain.output_parsers import ResponseSchema, StructuredOutputParser
 from langchain.prompts import PromptTemplate
 from langchain_openai import ChatOpenAI
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 # Load environment variables
 load_dotenv()
@@ -73,10 +71,9 @@ def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
         response = requests.get(full_url, headers=headers, timeout=20)
         response.raise_for_status()
 
-        json_data=response.json()
+        json_data = response.json()
 
         if response.status_code == 200:
-            logging.info(json_data)
             return json_data
 
         elif response.status_code == 404:
@@ -92,6 +89,9 @@ def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
         return {
             "error": "Error connecting to the container database. Please try again later."
         }
+
+
+
 
 
 def get_container_response(container_id: str, language: str = "en") -> str:
@@ -206,10 +206,7 @@ def extract_container_id(message: str) -> Optional[str]:
     message_upper = message.upper()
     # Use search instead of match to find the pattern anywhere in the message
     match = re.search(CONTAINER_ID_PATTERN, message_upper)
-    logger.info(f"Attempting to extract container ID from: {message}")
     if match:
         container_id = match.group(0)  # Already in uppercase from message_upper
-        logger.info(f"Container ID extracted: {container_id}")
         return container_id
-    logger.info("No container ID found in message")
     return None

@@ -20,11 +20,10 @@ define user express greeting
   "Salut"
   "Bonsoir"
   "Bonjour à tous"
-  "Coucou"
   "Salutations"
 
 define bot express greeting
-  "Hello $name! I'm Wizzard, your assistant for CMA Beirut Terminal. How can I help you today?"
+  "Hello $name! I'm Zikqee, your assistant for CMA Beirut Terminal. How can I help you today?"
 
 define user ask about language capabilities
   "What languages do you speak?"
@@ -67,7 +66,7 @@ define user ask about identity
   "Pouvez-vous vous présenter?"
 
 define bot respond about identity
-  "My name is Wizzard. I'm the virtual assistant for CMA Beirut Terminal, designed to assist you with your inquiries."
+  "My name is Zikqee. I'm the virtual assistant for CMA Beirut Terminal, designed to assist you with your inquiries."
 
 define user ask about container tracking
   "How can I track my container?"
@@ -101,6 +100,7 @@ define bot request container id
 
 define user provide container id
   "ABCD1234567"
+  "Give me details about this container: ABCD1234567"
   "My container number is ABCD1234567"
   "It's ABCD1234567"
   "Yes, the container ID is TEMU7654321"
@@ -119,6 +119,9 @@ define user provide container id
   "ABCD1234567 s'il vous plaît"
 
 define user ask follow up container questions
+  "Is my container cleared?"
+  "What's the clearance status?"
+  "Is my container ready for pickup?"
   "When was it discharged?"
   "When was this container discharged?"
   "What's the status of this container?"
@@ -140,13 +143,41 @@ define user ask follow up container questions
   "هل هي فارغة أم ممتلئة؟"
   "متى وصلت؟"
   "هل تحتاج إلى تفتيش؟"
+  "هل الكونتينر جاهز للاستلام؟"
+  "هل تم تخليص حاويتي؟"
+  "ما هو وضع التخليص؟"
+  "هل حاويتي جاهزة للاستلام؟"
+  "Le conteneur a-t-il été dédouané?"
+  "Quel est le statut de dédouanement?"
+  "Mon conteneur a-t-il passé la douane?"
+  "Mon conteneur est-il prêt pour le retrait?"
   "Quand a-t-il été déchargé?"
   "Quel est le statut de ce conteneur?"
   "Où est ce conteneur maintenant?"
   "A-t-il été livré?"
   "Est-il vide ou plein?"
   "Quand est-il arrivé?"
-  "Une inspection est-elle requise?"
+  "Une inspection est-elle requise?"  
+
+define user ask about vessel schedule
+  "What's the vessel schedule?"
+  "Is there any vessels working now?"
+  "When is the next vessel arriving?"
+  "Let me know what vessels are working currently?"
+  "Is vessel Vesselname/VesselVoyage on schedule?"
+  "What's the ETA for Vesselname/VesselVoyage?"
+  "Which berth will Vesselname/VesselVoyage Quay at?"
+  "What time is the vessel departing?"
+  "Show me the vessel schedule"
+  "When will the vessel Vesselname/VesselVoyage arrive?"
+  "Which vessels are arriving this week?"
+  "Can you tell me about vessel arrivals?"
+  "ما هو جدول السفن؟"
+  "متى تصل السفينة التالية؟"
+  "هل سفينة Vesselname/VesselVoyage في الموعد المحدد؟"
+  "Quel est l'horaire des navires?"
+  "Quand le prochain navire arrive-t-il?"
+  "Le navire NomdeNavire/NavireVoyage est-il à l'heure?"
 
 define user ask about company information
   "What services do you offer?"
@@ -215,3 +246,11 @@ define flow company_info_query
     bot $company_info.data
   else
     bot "I couldn't find specific information about your query. Is there something else I can help you with?"
+
+define flow vessel_schedule_query
+  user ask about vessel schedule
+  $vessel_info = execute get_vessel_info(query=$last_user_message, language=$language)
+  if $vessel_info.success
+    bot $vessel_info.data
+  else
+    bot "I couldn't find specific information about your Vessel query. Is there something else I can help you with?"

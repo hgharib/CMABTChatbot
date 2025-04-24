@@ -1,10 +1,12 @@
 import json
 import logging
 import re
-
+import sys
+import os
 import requests
 from flask import current_app, jsonify
 
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from app.services.openai_service import generate_response
 

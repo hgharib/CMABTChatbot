@@ -1,7 +1,11 @@
 import logging
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from app.services.assistant_service import get_assistant_response, get_or_create_thread
 from app.services.company_service import (
@@ -19,18 +23,18 @@ from app.services.language_service import (
     get_user_language,
     set_user_language,
 )
-
-# Load our refactored services
 from app.services.memory_service import get_or_create_chat_history, get_or_create_memory
+from app.services.vessel_service import is_vessel_query, process_vessel_query
+
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
 logger = logging.getLogger(__name__)
+
+# Create a thread pool for parallel processing
+executor = ThreadPoolExecutor(max_workers=4)
 
 
 def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> str:
@@ -53,18 +57,11 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         # If this is a new user or we don't have a language preference stored,
         # set the language based on the current message
         if is_new_user or not stored_language:
-            logger.info(
-                f"Setting initial language for user {whatsapp_id} to {current_message_language}"
-            )
             set_user_language(whatsapp_id, current_message_language)
             language = current_message_language
         else:
             # Use the stored language preference
             language = stored_language
-
-        logger.info(
-            f"Using language: {language})"
-        )
 
         # Add user message to history and memory
         chat_history.add_message(HumanMessage(content=original_message))
@@ -73,34 +70,32 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             {"output": ""},  # Will be updated with assistant's response
         )
 
-        # guardrail_context = {
-        #     "user_name": user_name,
-        #     "chat_history": chat_history.messages,
-        #     "language": language,
-        # }
-        # logger.info(f"This is the guardrail context{guardrail_context}")
+        # Run initial classifications in parallel for better performance
+        is_container_future = executor.submit(is_container_query, message_body_upper)
+        is_company_future = executor.submit(
+            is_company_knowledge_query, original_message
+        )
+        is_vessel_future = executor.submit(is_vessel_query, original_message)
 
-        # Try to get a response using guardrails first
-        # logger.info(f"Calling guardrails._process_with_guardrails() with input: {original_message}")
-        guardrail_response = _process_with_guardrails(original_message, user_name, whatsapp_id, language)
+        guardrail_response = _process_with_guardrails(
+            original_message, user_name, whatsapp_id, language
+        )
 
         if guardrail_response:
-            logger.info(f"✅ Guardrails matched and returned: {guardrail_response}")
-
             chat_history.add_message(AIMessage(content=guardrail_response))
             conversation_memory.save_context(
                 {"input": original_message}, {"output": guardrail_response}
             )
             return guardrail_response
         else:
-            logger.info("🚫 Guardrails found no matching flow, falling back to core logic...")
+            logger.info(
+                "🚫 Guardrails found no matching flow, falling back to core logic..."
+            )
 
-        # If guardrails didn't provide a response, fall back to the Assistant API
-        logger.info("No response from guardrails, checking container query")
-
-        # Check if it's a container-related query
-        is_container = is_container_query(message_body_upper)
-        logger.info(f"Is container query: {is_container}")
+        # Get results from parallel classification
+        is_container = is_container_future.result()
+        is_company_info = is_company_future.result()
+        is_vessel = is_vessel_future.result()
 
         # If it's a container query, try to process it
         if is_container:
@@ -115,6 +110,19 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                     {"input": original_message}, {"output": container_response}
                 )
                 return container_response
+
+        # If it's a vessel query, process it
+        if is_vessel:
+            success, vessel_response = process_vessel_query(
+                original_message, whatsapp_id, language, chat_history
+            )
+
+            if success:
+                chat_history.add_message(AIMessage(content=vessel_response))
+                conversation_memory.save_context(
+                    {"input": original_message}, {"output": vessel_response}
+                )
+                return vessel_response
 
         # Check if it's a company knowledge query
         is_company_info = is_company_knowledge_query(original_message)
@@ -135,16 +143,8 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         memory_variables = conversation_memory.load_memory_variables({})
         chat_context = memory_variables.get("chat_history", "")
 
-        # Log container ID for debugging
-        container_id = get_container_context(whatsapp_id)
-        logger.info(f"This is the container ID{container_id}")
-
-        # Log guardrail context for debugging
-        
-
         # Get or create thread for the user
         thread_id = get_or_create_thread(whatsapp_id)
-        logger.info(f"Using thread ID: {thread_id}")
 
         # Get response from OpenAI Assistant
         response = get_assistant_response(

@@ -1,13 +1,11 @@
 import logging
-import os
-import sys
 from datetime import datetime, timedelta
-from typing import Optional, Tuple
+from typing import Tuple
 
 from dotenv import load_dotenv
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.messages import AIMessage, HumanMessage
+
 from langchain_openai import ChatOpenAI
 
 # Configure logging

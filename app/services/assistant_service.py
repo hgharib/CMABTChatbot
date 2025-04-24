@@ -1,10 +1,7 @@
 import logging
 import os
-import sys
-from typing import Dict
 
 from dotenv import load_dotenv
-from langchain_core.messages import AIMessage, HumanMessage
 from openai import OpenAI
 
 # Load environment variables
@@ -57,7 +54,7 @@ def get_assistant_response(
         # Define system instructions for the assistant with stronger language enforcement
         system_prompt = f"""
         You are a helpful WhatsApp assistant for CMA Beirut Terminal.
-        Your name is Wizzard.
+        Your name is Zikqee.
         CRITICAL INSTRUCTION: You MUST respond ONLY in this language: {language}. 
         Never switch languages or mix languages in your response.
         User's name: {user_name}.
