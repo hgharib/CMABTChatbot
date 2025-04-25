@@ -6,16 +6,15 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
+from app.utils.classification_utils import normalize_yes
 from app.utils.container_knowledge import (
     extract_container_id,
     fetch_dynamic_tracking_info,
     validate_container_id,
 )
-
 
 # Load environment variables
 load_dotenv()
@@ -24,8 +23,6 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# OpenAI Client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # Container ID regex pattern - this will be used for validation
 CONTAINER_ID_PATTERN = r"^[A-Z]{4}\d{7}$"
@@ -40,24 +37,24 @@ def is_container_query(message: str) -> bool:
     container_id = extract_container_id(message)
     if container_id:
         return True
+    from app.services.openai_service import client
 
     # If no container ID, use AI to classify the intent
     try:
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         response = client.chat.completions.create(
-            model="gpt-4o-mini",  # Using mini for faster classification
+            model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question. IMPORTANT: How can I track my container?' and similar tracking questions should ALWAYS be classified as 'yes'.",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, container clearance, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question. IMPORTANT: How can I track my container?' and similar tracking questions should ALWAYS be classified as 'yes'.",
                 },
                 {"role": "user", "content": message},
             ],
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
-        logger.info(f"AI classification of container query: {result}")
-        return result == "yes"
+        # logger.info(f"AI classification of container query: {result}")
+        return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying query: {e}")
         return False
@@ -68,20 +65,21 @@ def is_container_followup_query(message: str) -> bool:
 
     # Use AI to classify if it's a follow-up
     try:
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        from app.services.openai_service import client
+
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is a follow-up question about a container that was previously mentioned. Look for implicit references to a container without explicitly stating a container ID. Messages like 'when was it discharged?' or 'what's the status now?' are follow-up questions.",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is a follow-up question about a container that was previously mentioned. Look for implicit references to a container without explicitly stating a container ID. Messages like 'when was it discharged?' or 'what's the status now?' or 'is it cleared' or 'is it inspected' are follow-up questions.",
                 },
                 {"role": "user", "content": message},
             ],
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
-        return result == "yes"
+        return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying follow-up query: {e}")
         return False
@@ -206,12 +204,12 @@ def process_container_query(
         messages.append({"role": "user", "content": prompt_content})
 
         # Generate response about the container using OpenAI
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        from app.services.openai_service import client
+
         response = client.chat.completions.create(model="gpt-4o", messages=messages)
         return response.choices[0].message.content
 
     # If we don't have a container ID, ask for one in the appropriate language
-    # Make sure to specify the exact format required
     if language == "ar":
         return "يرجى تزويدي برقم الحاوية بالتنسيق الصحيح (ABCD1234567) حتى أتمكن من مساعدتك."
     elif language == "fr":

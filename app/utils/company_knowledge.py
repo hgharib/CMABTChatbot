@@ -25,7 +25,7 @@ COMPANY_PDF_PATH = os.getenv("COMPANY_PDF_PATH", "../../data/company_info.pdf")
 # Define the prompt template for company knowledge retrieval
 COMPANY_KNOWLEDGE_PROMPT = PromptTemplate(
     template="""You are a helpful assistant for CMA Beirut Terminal.
-    Your name is Zikqee.
+    Your name is CMA BT Virtual Assistant.
     You have been provided with information about the company from its official documents.
 
     Use the following pieces of context to answer the question at the end.
@@ -62,14 +62,14 @@ class CompanyKnowledge:
         """Setup the knowledge base from the company PDF."""
         try:
             if os.path.exists("faiss_index") and os.path.isdir("faiss_index"):
-                logger.info("Loading existing FAISS vector store...")
+                # logger.info("Loading existing FAISS vector store...")
                 embeddings = OpenAIEmbeddings()
                 # Safe to set as index files are generated internally from trusted PDFs.
                 vector_store = FAISS.load_local(
                     "faiss_index", embeddings, allow_dangerous_deserialization=True
                 )
             else:
-                logger.info("Creating new FAISS vector store from PDF...")
+                # logger.info("Creating new FAISS vector store from PDF...")
                 # Load and split PDF
                 loader = PyPDFLoader(COMPANY_PDF_PATH)
                 documents = loader.load()
@@ -106,7 +106,7 @@ class CompanyKnowledge:
                 return_source_documents=True,  # Return source documents for debugging
             )
 
-            logger.info("Company knowledge setup complete.")
+            # logger.info("Company knowledge setup complete.")
 
         except Exception as e:
             logger.error(f"Error setting up company knowledge: {e}")
@@ -118,18 +118,18 @@ class CompanyKnowledge:
             if not self.qa_chain:
                 return "I'm sorry, I don't have access to company information at the moment."
 
-            logger.info(f"Generating answer for question: {question}")
+            # logger.info(f"Generating answer for question: {question}")
             response = self.qa_chain.invoke({"query": question})
 
-            # Log source documents for debugging
-            if "source_documents" in response:
-                logger.info(
-                    f"Source documents used: {len(response['source_documents'])}"
-                )
-                for i, doc in enumerate(response["source_documents"]):
-                    logger.info(
-                        f"Document {i + 1} content: {doc.page_content[:100]}..."
-                    )
+            # # Log source documents for debugging
+            # if "source_documents" in response:
+            #     logger.info(
+            #         f"Source documents used: {len(response['source_documents'])}"
+            #     )
+            #     for i, doc in enumerate(response["source_documents"]):
+            #         logger.info(
+            #             f"Document {i + 1} content: {doc.page_content[:100]}..."
+            #         )
 
             return response["result"]
 

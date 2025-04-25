@@ -1,9 +1,8 @@
 import logging
-import os
-from typing import Optional
 from datetime import datetime
+from typing import Optional
+
 from dotenv import load_dotenv
-from openai import OpenAI
 
 # Load environment variables
 load_dotenv()
@@ -14,8 +13,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# OpenAI Client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # Store user's preferred language
 user_languages = {}  # Store user's preferred language
@@ -37,6 +34,8 @@ def set_user_language(whatsapp_id: str, language: str) -> None:
 
 def detect_language(text: str) -> str:
     """Detect the language of the input text using OpenAI."""
+    from app.services.openai_service import client
+
     try:
         response = client.chat.completions.create(
             model="gpt-4o-mini",

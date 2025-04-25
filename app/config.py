@@ -20,14 +20,23 @@ def load_configurations(app):
     app.config["CF_CLIENT_SECRET"] = os.getenv(
         "CF_CLIENT_SECRET"
     )  # Cloudflare Client Secret
-    app.config["OPENAI_API_KEY"] = os.getenv(
-        "OPENAI_API_KEY"
-    )  # Explicitly include OpenAI API Key
+    app.config["OPENAI_API_KEY"] = os.getenv("OPENAI_API_KEY")  # OpenAI API Key
+    app.config["TRACKING_API_URL"] = os.getenv(
+        "TRACKING_API_URL"
+    )  # Container tracking API
+    app.config["VESSEL_API_URL"] = os.getenv("VESSEL_API_URL")  # Vessel schedule API
 
 
 def configure_logging():
+    # Only log necessary information at INFO level or above
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         stream=sys.stdout,
     )
+
+    # Reduce logging from external libraries
+    logging.getLogger("urllib3").setLevel(logging.WARNING)
+    logging.getLogger("openai").setLevel(logging.WARNING)
+    logging.getLogger("requests").setLevel(logging.WARNING)
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)

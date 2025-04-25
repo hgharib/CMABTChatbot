@@ -1,23 +1,30 @@
+
 import json
 import logging
 import re
 import sys
 import os
 import requests
-from flask import current_app, jsonify
+from flask import current_app
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from app.services.openai_service import generate_response
 
+# Thread pool for parallel operations
+executor = ThreadPoolExecutor(max_workers=4)
 
 def log_http_response(response):
-    logging.info(f"Status: {response.status_code}")
-    logging.info(f"Content-type: {response.headers.get('content-type')}")
-    logging.info(f"Body: {response.text}")
+    """Log HTTP response details only for non-200 status codes"""
+    if response.status_code != 200:
+        logging.info(f"Status: {response.status_code}")
+        logging.info(f"Content-type: {response.headers.get('content-type')}")
+        logging.info(f"Body: {response.text}")
 
 
 def get_text_message_input(recipient, text):
+    """Create message payload for WhatsApp text message"""
     return json.dumps(
         {
             "messaging_product": "whatsapp",
@@ -29,7 +36,34 @@ def get_text_message_input(recipient, text):
     )
 
 
+def send_typing_indicator(wa_id):
+    """Send typing indicator to WhatsApp"""
+    headers = {
+        "Content-type": "application/json",
+        "Authorization": f"Bearer {current_app.config['ACCESS_TOKEN']}",
+    }
+
+    url = f"https://graph.facebook.com/{current_app.config['VERSION']}/{current_app.config['PHONE_NUMBER_ID']}/messages"
+    
+    data = json.dumps({
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": wa_id,
+        "type": "reaction",
+        "reaction": {
+            "message_id": wa_id,
+            "emoji": "⌛"  # Using emoji as a simple typing indicator
+        }
+    })
+
+    try:
+        requests.post(url, data=data, headers=headers, timeout=5)
+    except Exception as e:
+        logging.debug(f"Non-critical error sending typing indicator: {e}")
+
+
 def send_message(data):
+    """Send message to WhatsApp with improved error handling"""
     headers = {
         "Content-type": "application/json",
         "Authorization": f"Bearer {current_app.config['ACCESS_TOKEN']}",
@@ -38,25 +72,32 @@ def send_message(data):
     url = f"https://graph.facebook.com/{current_app.config['VERSION']}/{current_app.config['PHONE_NUMBER_ID']}/messages"
 
     try:
-        response = requests.post(
-            url, data=data, headers=headers, timeout=10
-        )  # 10 seconds timeout
-        response.raise_for_status()  # Raises an HTTPError if the HTTP request returned an unsuccessful status code
+        # Reduced timeout to 8 seconds for faster response
+        response = requests.post(url, data=data, headers=headers, timeout=8)
+        
+        # Only raise for critical errors
+        if response.status_code >= 500:
+            response.raise_for_status()
+            
+        # Log non-200 responses for debugging
+        if response.status_code != 200:
+            log_http_response(response)
+            
+        return response
+            
     except requests.Timeout:
         logging.error("Timeout occurred while sending message")
-        return jsonify({"status": "error", "message": "Request timed out"}), 408
-    except (
-        requests.RequestException
-    ) as e:  # This will catch any general request exception
+        return None
+    except requests.RequestException as e:
         logging.error(f"Request failed due to: {e}")
-        return jsonify({"status": "error", "message": "Failed to send message"}), 500
-    else:
-        # Process the response as normal
-        log_http_response(response)
-        return response
+        return None
+    except Exception as e:
+        logging.error(f"Unexpected error sending message: {e}")
+        return None
 
 
 def process_text_for_whatsapp(text):
+    """Format text for WhatsApp with proper styling"""
     # Remove brackets
     pattern = r"\【.*?\】"
     # Substitute the pattern with an empty string
@@ -75,13 +116,16 @@ def process_text_for_whatsapp(text):
 
 
 def process_whatsapp_message(body):
+    """Process incoming WhatsApp messages with typing indicator"""
     wa_id = body["entry"][0]["changes"][0]["value"]["contacts"][0]["wa_id"]
     name = body["entry"][0]["changes"][0]["value"]["contacts"][0]["profile"]["name"]
     message = body["entry"][0]["changes"][0]["value"]["messages"][0]
-    # Keep original case for message processing
     message_body = message["text"]["body"]
 
-    # OpenAI Integration - pass the full message intact to ensure proper language detection
+    # Send typing indicator in a separate thread to not block the main flow
+    executor.submit(send_typing_indicator, wa_id)
+    
+    # Generate response using OpenAI
     response = generate_response(message_body, wa_id, name)
     response = process_text_for_whatsapp(response)
 
@@ -90,9 +134,7 @@ def process_whatsapp_message(body):
 
 
 def is_valid_whatsapp_message(body):
-    """
-    Check if the incoming webhook event has a valid WhatsApp message structure.
-    """
+    """Check if the incoming webhook event has a valid WhatsApp message structure."""
     return (
         body.get("object")
         and body.get("entry")

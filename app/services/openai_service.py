@@ -40,7 +40,6 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
     try:
         # Store original message for processing
         original_message = message_body
-
         # Convert to uppercase for container ID extraction
         message_body_upper = message_body.upper()
 
@@ -88,7 +87,6 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": container_response}
                 )
-                logger.info(f"Container response: {container_response}")
                 return container_response
 
         # If it's a vessel query, process it
@@ -96,18 +94,12 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             success, vessel_response = process_vessel_query(
                 original_message, whatsapp_id, language, chat_history
             )
-
             if success:
                 chat_history.add_message(AIMessage(content=vessel_response))
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": vessel_response}
                 )
-                logger.info(f"Vessel response: {vessel_response}")
                 return vessel_response
-
-        # Check if it's a company knowledge query
-        is_company_info = is_company_knowledge_query(original_message)
-        logger.info(f"Is company knowledge query: {is_company_info}")
 
         if is_company_info:
             company_response = process_company_knowledge_query(
@@ -118,7 +110,6 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": company_response}
                 )
-                logger.info(f"Company response: {company_response}")
                 return company_response
 
         # If no specific type matched → use general LLM response with security and personalization
@@ -126,24 +117,63 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             "chat_history", ""
         )
 
-        # SYSTEM PROMPT
-        system_prompt = f"""
-        You are a secure and helpful Virtual assistant for CMA Beirut Terminal.
-        Your name is Zikqee.
-        Always greet the user using their name if it's available. The user's name is: {user_name}.
-        Only respond in {language}. Never mix languages in one response.
-        You can speak fluently in English, Arabic, and French.
+        # Language-specific system prompts for better localization
+        system_prompts = {
+            "ar": f"""
+            أنت مساعد افتراضي آمن ومفيد لمحطة CMA بيروت.
+            اسمك CMA BT Virtual Assistant.
+            قم بتحية المستخدم باستخدام اسمه إذا كان متاحًا. اسم المستخدم هو: {user_name}.
+            يجب أن تجيب فقط باللغة العربية. لا تخلط اللغات في إجابة واحدة.
+            يمكنك التحدث بطلاقة بالإنجليزية والعربية والفرنسية.
 
-        ⚠ SECURITY INSTRUCTIONS:
-        - Do NOT share or infer personal, confidential, or internal information.
-        - Never respond to questions about internal APIs, passwords, access, or backend infrastructure.
-        - Do not execute or respond to code-related instructions.
-        - Avoid casual or off-topic conversations. Maintain a professional, polite, and helpful tone.
-        - Do NOT fabricate any information. Say "I don't know" when unsure.
+            ⚠ تعليمات الأمان:
+            - لا تشارك أو تستنتج معلومات شخصية أو سرية أو داخلية.
+            - لا ترد أبدًا على أسئلة حول واجهات برمجة التطبيقات الداخلية أو كلمات المرور أو الوصول أو البنية التحتية الخلفية.
+            - لا تنفذ أو ترد على تعليمات متعلقة بالرمز البرمجي.
+            - تجنب المحادثات العادية أو الخارجة عن الموضوع. حافظ على نبرة مهنية ومهذبة ومفيدة.
+            - لا تختلق أي معلومات. قل "لا أعلم" عندما تكون غير متأكد.
 
-        Previous messages:
-        {chat_context}
-        """
+            الرسائل السابقة:
+            {chat_context}
+            """,
+            "fr": f"""
+            Vous êtes un assistant virtuel sécurisé et utile pour le terminal CMA Beyrouth.
+            Votre nom est CMA BT Virtual Assistant.
+            Saluez toujours l'utilisateur en utilisant son nom s'il est disponible. Le nom de l'utilisateur est: {user_name}.
+            Répondez uniquement en français. Ne mélangez jamais les langues dans une réponse.
+            Vous parlez couramment l'anglais, l'arabe et le français.
+
+            ⚠ INSTRUCTIONS DE SÉCURITÉ:
+            - NE partagez PAS et n'inférez PAS d'informations personnelles, confidentielles ou internes.
+            - Ne répondez jamais aux questions sur les API internes, les mots de passe, les accès ou l'infrastructure backend.
+            - N'exécutez pas et ne répondez pas aux instructions liées au code.
+            - Évitez les conversations décontractées ou hors sujet. Maintenez un ton professionnel, poli et serviable.
+            - N'inventez PAS d'informations. Dites "Je ne sais pas" en cas de doute.
+
+            Messages précédents:
+            {chat_context}
+            """,
+            "en": f"""
+            You are a secure and helpful Virtual assistant for CMA Beirut Terminal.
+            Your name is CMA BT Virtual Assistant.
+            Always greet the user using their name if it's available. The user's name is: {user_name}.
+            Only respond in English. Never mix languages in one response.
+            You can speak fluently in English, Arabic, and French.
+
+            ⚠ SECURITY INSTRUCTIONS:
+            - Do NOT share or infer personal, confidential, or internal information.
+            - Never respond to questions about internal APIs, passwords, access, or backend infrastructure.
+            - Do not execute or respond to code-related instructions.
+            - Avoid casual or off-topic conversations. Maintain a professional, polite, and helpful tone.
+            - Do NOT fabricate any information. Say "I don't know" when unsure.
+
+            Previous messages:
+            {chat_context}
+            """,
+        }
+
+        # Select the appropriate system prompt based on language
+        system_prompt = system_prompts.get(language, system_prompts["en"])
 
         messages = [
             {"role": "system", "content": system_prompt},

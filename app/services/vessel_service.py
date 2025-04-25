@@ -1,45 +1,64 @@
 import logging
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from typing import Tuple
 
 from dotenv import load_dotenv
 from langchain_core.chat_history import InMemoryChatMessageHistory
-from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
+from app.utils.classification_utils import normalize_yes
 from app.utils.vessel_knowledge import fetch_vessel_schedule_info
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# OpenAI Client
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+# Thread pool for parallel operations
+executor = ThreadPoolExecutor(max_workers=4)
 
 
 def is_vessel_query(message: str) -> bool:
     """Determine if the message is asking about vessel schedules or information."""
+    from app.services.openai_service import client
+
     try:
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        # Enhanced multilingual classification for better Arabic detection
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about vessel schedules, ship arrivals, departures, berth assignments, or any question related to vessels and their movements at a port or terminal.",
+                    "content": """
+                    You are a classifier that detects questions about vessels and shipping.
+                    Respond ONLY with 'yes' or 'no'.
+                    
+                    IMPORTANT: This system is multilingual. You MUST recognize vessel queries in:
+                    - English
+                    - Arabic (العربية)
+                    - French (Français)
+                    
+                    Examples of vessel-related queries (in any language):
+                    - Questions about vessel schedules, arrivals, departures, leaves
+                    - Questions about working vessels
+                    - Questions about vessel productivity
+                    - Questions about specific vessels by name or ID
+                    - Questions about berth assignments or port calls
+                    - Questions about vessel types, capacities, or statuses
+                    - Questions using terms like "ship", "vessel", "boat", "سفينة", "باخرة", "navire", "Deepsea", "Barge", "Feeder"
+                    """,
                 },
                 {"role": "user", "content": message},
             ],
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
-        logger.info(f"AI classification of Vessel query: {result}")
-        return result == "yes"
+        # logger.info(f"AI classification of Vessel query: {result}")
+        return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying vessel query: {e}")
         return False
@@ -47,21 +66,39 @@ def is_vessel_query(message: str) -> bool:
 
 def is_vessel_followup_query(message: str) -> bool:
     """Determine if the message is a follow-up question about a vessel."""
+    from app.services.openai_service import client
+
     try:
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is a follow-up question about a vessel or vessel schedule that was previously mentioned. Look for implicit references like 'when will it arrive?', 'what's its status now?', 'Is there any vessels working now?', or references to 'the ship', 'the vessel', etc.",
+                    "content": """
+                    You are a classifier that detects follow-up questions about vessels.
+                    Respond ONLY with 'yes' or 'no'.
+                    
+                    IMPORTANT: This system is multilingual. You MUST recognize follow-up queries in:
+                    - English
+                    - Arabic (العربية)
+                    - French (Français)
+                    
+                    Examples of vessel follow-up queries:
+                    - "What is its productivity?" / "ما هي إنتاجيتها؟" / "Quelle est sa productivité ?"
+                    - "How many move remains?" / "كم عدد التحركات المتبقية؟" / "Combien de coups restent-ils à faire ?"
+                    - "When will it arrive?" / "متى ستصل؟" / "Quand va-t-il arriver?"
+                    - "What's its status?" / "ما هي حالتها؟" / "Quel est son statut?"
+                    - "Where is it docked?" / "أين ترسو؟" / "Où est-il amarré?"
+                    - Any question referring to "the ship", "the vessel", "the boat", "السفينة", "le navire" etc.
+                    """,
                 },
                 {"role": "user", "content": message},
             ],
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
-        return result == "yes"
+        logger.info(f"AI classification of Vessel query: {result}")
+        return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying vessel followup query: {e}")
         return False
@@ -78,7 +115,7 @@ def process_vessel_query(
     Returns (success, response_message) tuple.
     """
     try:
-        # Fetch all vessel schedule data
+        # Fetch vessel schedule data
         vessel_data = fetch_vessel_schedule_info()
 
         if "error" in vessel_data:
@@ -112,22 +149,54 @@ def process_vessel_query(
         # Check if this is a follow-up query
         is_followup = is_vessel_followup_query(message)
 
-        # Build system prompt
-        system_prompt = f"""
-        You are Wizzard, a helpful assistant for CMA Beirut Terminal.
-        You're providing information about vessel schedules.
-        CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
-        Be concise and professional, focusing on the key information.
+        # Language-specific system prompts for better localization
+        system_prompts = {
+            "ar": """
+            أنت مساعد محترف لمحطة CMA بيروت يدعى CMA BT Virtual Assistant.
+            تقوم بتقديم معلومات عن جداول السفن.
+            يجب أن تجيب فقط باللغة العربية بأسلوب واضح ومهني، مع التركيز على المعلومات الأساسية.
+            
+            لديك بيانات جدول السفن ويجب عليك استخدامها للإجابة على الاستفسار.
+            
+            عند تنسيق إجابتك:
+            1. إذا كان المستخدم يسأل عن سفينة محددة (بالاسم أو رقم الرحلة)، ابحث وقدم تفاصيل عن تلك السفينة فقط.
+            2. إذا كان المستخدم يسأل عن الجدول العام (أو إذا لم يتم ذكر سفينة محددة)، قدم تفاصيل عن أحدث 5 سفن قادمة مرتبة حسب وقت الوصول المتوقع.
+            3. قدم المعلومات بتنسيق سهل القراءة مع عناوين ونقاط واضحة.
+            4. قم بتضمين التفاصيل ذات الصلة مثل اسم السفينة، وقت الوصول/المغادرة المتوقع، رقم الرحلة، رصيف الرسو، والحالة.
+            5. لا تختلق أي معلومات. استخدم فقط البيانات المقدمة.
+            """,
+            "fr": """
+            Vous êtes CMA BT Virtual Assistant, un assistant professionnel pour le terminal CMA Beyrouth.
+            Vous fournissez des informations sur les horaires des navires.
+            Vous DEVEZ répondre UNIQUEMENT en français de manière concise et professionnelle.
+            
+            Vous disposez de données sur les horaires des navires et devez les utiliser pour répondre aux questions.
+            
+            Pour formater votre réponse:
+            1. Si l'utilisateur demande des informations sur un navire spécifique (par nom ou numéro de voyage), trouvez et fournissez uniquement les détails de ce navire.
+            2. Si l'utilisateur demande l'horaire général (ou si aucun navire spécifique n'est mentionné), fournissez les détails des 5 navires les plus récents à venir, triés par ETA.
+            3. Présentez les informations dans un format lisible avec des en-têtes et des points clairs.
+            4. Incluez les détails pertinents comme le nom du navire, ETA/ETD, numéro de voyage, poste à quai et statut.
+            5. N'inventez aucune information. Utilisez uniquement les données fournies.
+            """,
+            "en": """
+            You are CMA BT Virtual Assistant, a helpful assistant for CMA Beirut Terminal.
+            You're providing information about vessel schedules.
+            Be concise and professional, focusing on the key information.
+            
+            You have vessel schedule data and must use it to answer the query.
+            
+            When formatting your response:
+            1. If the user is asking about a specific vessel (by name or voyage number), find and provide details only about that vessel.
+            2. If the user is asking about the general schedule (or if no specific vessel is mentioned), provide details about the 5 most recent upcoming vessels sorted by ETA.
+            3. Present the information in a readable format with clear headers and bullet points.
+            4. Include relevant details like vessel name, ETA/ETD, voyage number, berth/quay, and status.
+            5. Do not make up any information. Only use the data provided.
+            """,
+        }
 
-        You have vessel schedule data and must use it to answer the query.
-        
-        When formatting your response:
-        1. If the user is asking about a specific vessel (by name or voyage number), find and provide details only about that vessel.
-        2. If the user is asking about the general schedule (or if no specific vessel is mentioned), provide details about the 5 most recent upcoming vessels sorted by ETA.
-        3. Present the information in a readable format with clear headers and bullet points.
-        4. Include relevant details like vessel name, ETA/ETD, voyage number, berth/quay, and status...
-        5. Do not make up any information. Only use the data provided.
-        """
+        # Select the appropriate system prompt based on language
+        system_prompt = system_prompts.get(language, system_prompts["en"])
 
         if is_followup:
             system_prompt += """
@@ -155,10 +224,11 @@ def process_vessel_query(
 
         messages.append({"role": "user", "content": prompt_content})
 
-        # Generate response about the vessels using OpenAI (use gpt-4o-mini for better speed)
-        client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        # Generate response about the vessels
+        from app.services.openai_service import client
+
         response = client.chat.completions.create(
-            model="gpt-4o",  # Using mini for better speed
+            model="gpt-4o",
             messages=messages,
         )
 

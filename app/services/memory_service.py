@@ -34,7 +34,7 @@ def cleanup_inactive_chats() -> None:
 
     for user_id in inactive_users:
         if user_id in chat_histories:
-            logger.info(f"Removing chat history for inactive user: {user_id}")
+            # logger.info(f"Removing chat history for inactive user: {user_id}")
             del chat_histories[user_id]
         if user_id in conversation_memories:
             del conversation_memories[user_id]
