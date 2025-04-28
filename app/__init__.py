@@ -1,7 +1,12 @@
 from flask import Flask
-from app.config import load_configurations, configure_logging
-from .views import webhook_blueprint
+import sys
+import os
 
+# Add the project root to the system path
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from app.config import load_configurations, configure_logging
+from app.views import webhook_blueprint  # ← Corrected this line
 
 def create_app():
     app = Flask(__name__)
@@ -10,7 +15,7 @@ def create_app():
     load_configurations(app)
     configure_logging()
 
-    # Import and register blueprints, if any
+    # Register your blueprints
     app.register_blueprint(webhook_blueprint)
 
     return app

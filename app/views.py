@@ -1,13 +1,12 @@
 import json
 import logging
-
+import sys
+import os
 from flask import Blueprint, current_app, jsonify, request
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from .decorators.security import signature_required
-from .utils.whatsapp_utils import (
-    is_valid_whatsapp_message,
-    process_whatsapp_message,
-)
+from app.decorators.security import signature_required
+
 
 webhook_blueprint = Blueprint("webhook", __name__)
 
@@ -26,6 +25,8 @@ def handle_message():
     Returns:
         response: A tuple containing a JSON response and an HTTP status code.
     """
+    from app.utils.whatsapp_utils import is_valid_whatsapp_message, process_whatsapp_message
+
     body = request.get_json()
     # logging.info(f"request body: {body}")
 

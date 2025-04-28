@@ -97,7 +97,7 @@ def is_vessel_followup_query(message: str) -> bool:
             max_tokens=5,
         )
         result = response.choices[0].message.content.strip().lower()
-        logger.info(f"AI classification of Vessel query: {result}")
+        # logger.info(f"AI classification of Vessel Follow up query: {result}")
         return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying vessel followup query: {e}")
