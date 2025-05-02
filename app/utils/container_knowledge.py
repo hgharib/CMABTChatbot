@@ -68,8 +68,9 @@ def fetch_dynamic_tracking_info(container_id: str) -> Dict[str, Any]:
         }
 
         response = requests.get(full_url, headers=headers, timeout=20)
+        
         response.raise_for_status()
-
+        
         json_data = response.json()
 
         if response.status_code == 200:

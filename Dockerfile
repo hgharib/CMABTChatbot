@@ -14,6 +14,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the entire application code into the container
 COPY . .
 
+# Copy the .env file
+COPY .env .env
+
 # Expose the port your Flask app will run on
 EXPOSE 8008
 

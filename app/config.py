@@ -25,6 +25,7 @@ def load_configurations(app):
         "TRACKING_API_URL"
     )  # Container tracking API
     app.config["VESSEL_API_URL"] = os.getenv("VESSEL_API_URL")  # Vessel schedule API
+    app.config["COMPANY_PDF_PATH"] = os.getenv("COMPANY_PDF_PATH")
 
 
 def configure_logging():
@@ -40,3 +41,4 @@ def configure_logging():
     logging.getLogger("openai").setLevel(logging.WARNING)
     logging.getLogger("requests").setLevel(logging.WARNING)
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)

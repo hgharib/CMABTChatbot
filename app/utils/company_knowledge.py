@@ -19,8 +19,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Define the path to the company PDF
-COMPANY_PDF_PATH = os.getenv("COMPANY_PDF_PATH", "../../data/company_info.pdf")
-
 
 # Define the prompt template for company knowledge retrieval
 COMPANY_KNOWLEDGE_PROMPT = PromptTemplate(
@@ -69,6 +67,7 @@ class CompanyKnowledge:
                     "faiss_index", embeddings, allow_dangerous_deserialization=True
                 )
             else:
+                COMPANY_PDF_PATH = "C:/Users/adm.hgharib/Documents/CMA-ChatBot-TrackingSystem/data/company_info.pdf"
                 # logger.info("Creating new FAISS vector store from PDF...")
                 # Load and split PDF
                 loader = PyPDFLoader(COMPANY_PDF_PATH)
@@ -106,7 +105,7 @@ class CompanyKnowledge:
                 return_source_documents=True,  # Return source documents for debugging
             )
 
-            # logger.info("Company knowledge setup complete.")
+            logger.info("Company knowledge setup complete.")
 
         except Exception as e:
             logger.error(f"Error setting up company knowledge: {e}")

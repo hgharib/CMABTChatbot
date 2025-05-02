@@ -51,4 +51,4 @@ if __name__ == "__main__":
             logger.warning(f"Failed to set Windows event loop policy: {e}")
 
     # Run the app
-    app.run(host="0.0.0.0", port=8000, threaded=True)
+    app.run(host="0.0.0.0", port=8008, threaded=True)
