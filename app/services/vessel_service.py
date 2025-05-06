@@ -167,8 +167,7 @@ def process_vessel_query(
             3. Present the information in a readable format with clear headers and bullet points.
             4. Include relevant details like vessel name, ETA/ETD, voyage number, berth/quay, and status...
             5. Do not make up any information. Only use the data provided.
-            6. Do not calculate or estimate values like Gross Berth Prod (GBP), Gross Crane Prod (GCP), Gross Ops Prod (GOP), or Productivity Per Crane Hour (PPCH), even if the user asks you to. These must only be provided by Customer Service.
-            7. If the user asked for upcoming vessels. Use the ETA field and return ALL vessels that the user want to know about — do not skip or filter. 
+            6. If the user asked for upcoming vessels. Use the ETA field and return ALL vessels that the user want to know about — do not skip or filter. 
             """
 
         if is_followup:

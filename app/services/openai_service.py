@@ -5,11 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
-from openai import OpenAI
+from langsmith import trace
 from langsmith.client import Client
+from openai import OpenAI
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-
 
 from app.services.company_service import (
     is_company_knowledge_query,
@@ -34,8 +34,10 @@ logger = logging.getLogger(__name__)
 executor = ThreadPoolExecutor(max_workers=4)
 
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-l_client= Client()
+l_client = Client()
 
+
+@trace(name="generate_response", run_type="chain", tags=["whatsapp", "chatbot"])
 def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> str:
     """Generate a response using GPT-4o with security and personalization."""
     try:
@@ -88,14 +90,7 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": container_response}
                 )
-                # ✅ LANGSMITH LOGGING
-                l_client.create_run(
-                    name="Container Query",
-                    inputs={"message": original_message},
-                    outputs={"response": container_response},
-                    run_type="llm",
-                    tags=["container"]
-                )
+
                 return container_response
 
         # If it's a vessel query, process it
@@ -108,14 +103,7 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": vessel_response}
                 )
-                # ✅ LANGSMITH LOGGING
-                l_client.create_run(
-                    name="Vessel Query",
-                    inputs={"message": original_message},
-                    outputs={"response": vessel_response},
-                    run_type="llm",
-                    tags=["vessel"]
-                )
+
                 return vessel_response
 
         if is_company_info:
@@ -127,14 +115,7 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
                 conversation_memory.save_context(
                     {"input": original_message}, {"output": company_response}
                 )
-                # ✅ LANGSMITH LOGGING
-                l_client.create_run(
-                    name="Company Info Query",
-                    inputs={"message": original_message},
-                    outputs={"response": company_response},
-                    run_type="chain",
-                    tags=["company", "retrieval"]
-                )
+
                 return company_response
 
         # If no specific type matched → use general LLM response with security and personalization
@@ -215,15 +196,6 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         chat_history.add_message(AIMessage(content=final_reply))
         conversation_memory.save_context(
             {"input": original_message}, {"output": final_reply}
-        )
-
-        # ✅ LANGSMITH LOGGING FOR DEFAULT PATH
-        l_client.create_run(
-            name="General Chat Response",
-            inputs={"message": original_message},
-            outputs={"response": final_reply},
-            run_type="llm",
-            tags=["general"]
         )
 
         return final_reply
