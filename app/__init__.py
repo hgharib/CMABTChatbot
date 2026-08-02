@@ -7,6 +7,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.config import load_configurations, configure_logging
 from app.views import webhook_blueprint  # ← Corrected this line
+from app.api_chat import api_chat_blueprint
 
 def create_app():
     app = Flask(__name__)
@@ -17,5 +18,6 @@ def create_app():
 
     # Register your blueprints
     app.register_blueprint(webhook_blueprint)
+    app.register_blueprint(api_chat_blueprint)
 
     return app

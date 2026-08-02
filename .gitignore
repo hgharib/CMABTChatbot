@@ -67,6 +67,7 @@ target/
 
 # DotEnv configuration
 .env
+ModelsAPI.txt
 
 # Database
 *.db

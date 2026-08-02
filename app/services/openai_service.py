@@ -1,11 +1,11 @@
 import logging
 import os
 import sys
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage
-from openai import OpenAI
 from langsmith.client import Client
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -23,6 +23,8 @@ from app.services.language_service import (
 from app.services.memory_service import get_or_create_chat_history, get_or_create_memory
 from app.services.vessel_service import is_vessel_query, process_vessel_query
 
+from app.services.llm_provider import chat_complete, get_provider
+
 # Load environment variables
 load_dotenv()
 
@@ -32,7 +34,6 @@ logger = logging.getLogger(__name__)
 # Create a thread pool for parallel processing
 executor = ThreadPoolExecutor(max_workers=4)
 
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 l_client = Client()
 
 
@@ -64,12 +65,26 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
         chat_history.add_message(HumanMessage(content=original_message))
         conversation_memory.save_context({"input": original_message}, {"output": ""})
 
-        # Runing initial classifications in parallel for better performance
-        is_container_future = executor.submit(is_container_query, message_body_upper)
-        is_company_future = executor.submit(
-            is_company_knowledge_query, original_message
+        # Running initial classifications in parallel for better performance.
+        # Each is submitted via contextvars.copy_context().run so the request-scoped
+        # provider override (see llm_provider.set_request_provider) propagates into the thread pool.
+        is_container_future = executor.submit(
+            contextvars.copy_context().run,
+            is_container_query,
+            message_body_upper
         )
-        is_vessel_future = executor.submit(is_vessel_query, original_message)
+
+        is_company_future = executor.submit(
+            contextvars.copy_context().run,
+            is_company_knowledge_query,
+            original_message
+        )
+
+        is_vessel_future = executor.submit(
+            contextvars.copy_context().run,
+            is_vessel_query,
+            original_message
+        )
 
         # Get results from parallel classification
         is_container = is_container_future.result()
@@ -198,12 +213,11 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             {"role": "user", "content": original_message},
         ]
 
-        response = client.chat.completions.create(
-            model="gpt-4o",
+        final_reply = chat_complete(
             messages=messages,
+            size="main",
+            provider=get_provider(),
         )
-
-        final_reply = response.choices[0].message.content.strip()
 
         chat_history.add_message(AIMessage(content=final_reply))
         conversation_memory.save_context(

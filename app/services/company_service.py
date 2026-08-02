@@ -21,11 +21,10 @@ logger = logging.getLogger(__name__)
 
 def is_company_knowledge_query(message: str) -> bool:
     """Determine if the message is asking about company information."""
-    from app.services.openai_service import client
+    from app.services.llm_provider import chat_complete, get_provider
 
     try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
+        result = chat_complete(
             messages=[
                 {
                     "role": "system",
@@ -33,9 +32,11 @@ def is_company_knowledge_query(message: str) -> bool:
                 },
                 {"role": "user", "content": message},
             ],
+            size="small",
+            provider=get_provider(),
             max_tokens=5,
-        )
-        result = response.choices[0].message.content.strip().lower()
+        ).strip().lower()
+        
         # logger.info(f"AI classification of company knowledge query: {result}")
         return normalize_yes(result)
     except Exception as e:
@@ -45,6 +46,7 @@ def is_company_knowledge_query(message: str) -> bool:
 
 def process_company_knowledge_query(message: str, language: str) -> str:
     """Process a company knowledge query and generate a response in the correct language."""
+    from app.services.llm_provider import chat_complete, get_provider
     try:
         # Generate the raw answer from company knowledge
         raw_answer = company_knowledge.generate_answer(message)
@@ -58,10 +60,7 @@ def process_company_knowledge_query(message: str, language: str) -> str:
             return ""
 
         # Ensure the answer is in the correct language
-        from app.services.openai_service import client
-
-        response = client.chat.completions.create(
-            model="gpt-4o",  # Using full model for better translation quality
+        formatted_answer = chat_complete(
             messages=[
                 {
                     "role": "system",
@@ -70,13 +69,14 @@ def process_company_knowledge_query(message: str, language: str) -> str:
                     IMPORTANT: You MUST respond ONLY in this language: {language}.
                     Translate the following response to {language} if it's not already in that language,
                     and maintain all the factual information.
-                    """,
+                    """.strip(),
                 },
                 {"role": "user", "content": raw_answer},
             ],
+             size="main",
+            provider=get_provider(),
         )
 
-        formatted_answer = response.choices[0].message.content
         return formatted_answer
 
     except Exception as e:

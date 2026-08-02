@@ -4,6 +4,8 @@ from typing import Optional
 
 from dotenv import load_dotenv
 
+from app.services.llm_provider import chat_complete, get_provider
+
 # Load environment variables
 load_dotenv()
 
@@ -34,11 +36,8 @@ def set_user_language(whatsapp_id: str, language: str) -> None:
 
 def detect_language(text: str) -> str:
     """Detect the language of the input text using OpenAI."""
-    from app.services.openai_service import client
-
     try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
+        detected_language = chat_complete(
             messages=[
                 {
                     "role": "system",
@@ -46,10 +45,15 @@ def detect_language(text: str) -> str:
                 },
                 {"role": "user", "content": text},
             ],
+            size="small",
+            provider=get_provider(),
             max_tokens=5,
-        )
-        detected_language = response.choices[0].message.content.strip().lower()
+        ).strip().lower()
+
+        if detected_language not in ("en", "ar", "fr"):
+            return "en"
         return detected_language
+    
     except Exception as e:
         logger.error(f"Error detecting language: {e}")
         return "en"  # Default to English if detection fails

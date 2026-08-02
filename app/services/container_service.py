@@ -16,6 +16,8 @@ from app.utils.container_knowledge import (
     validate_container_id,
 )
 
+from app.services.llm_provider import chat_complete, get_provider
+
 # Load environment variables
 load_dotenv()
 
@@ -37,12 +39,10 @@ def is_container_query(message: str) -> bool:
     container_id = extract_container_id(message)
     if container_id:
         return True
-    from app.services.openai_service import client
 
     # If no container ID, use AI to classify the intent
     try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
+        result = chat_complete(
             messages=[
                 {
                     "role": "system",
@@ -50,10 +50,10 @@ def is_container_query(message: str) -> bool:
                 },
                 {"role": "user", "content": message},
             ],
+            size="small",
+            provider=get_provider(),
             max_tokens=5,
-        )
-        result = response.choices[0].message.content.strip().lower()
-        # logger.info(f"AI classification of container query: {result}")
+        ).strip().lower()
         return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying query: {e}")
@@ -65,10 +65,7 @@ def is_container_followup_query(message: str) -> bool:
 
     # Use AI to classify if it's a follow-up
     try:
-        from app.services.openai_service import client
-
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
+        result = chat_complete(
             messages=[
                 {
                     "role": "system",
@@ -76,9 +73,10 @@ def is_container_followup_query(message: str) -> bool:
                 },
                 {"role": "user", "content": message},
             ],
+            size="small",
+            provider=get_provider(),
             max_tokens=5,
-        )
-        result = response.choices[0].message.content.strip().lower()
+        ).strip().lower()
         return normalize_yes(result)
     except Exception as e:
         logger.error(f"Error classifying follow-up query: {e}")
@@ -174,7 +172,7 @@ def process_container_query(
         CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
         Be concise and professional, focusing on the key information.
         You have container data and must use it to answer the query.
-        """
+        """.strip()
 
         if is_followup:
             system_prompt += """
@@ -182,7 +180,7 @@ def process_container_query(
             Focus on directly answering the specific question asked.
             Make sure to use ONLY the container data provided and not make up any information.
             If the information asked about is not in the container data, say so clearly.
-            """
+            """.strip()
 
         # Append current system prompt and user message
         messages = [{"role": "system", "content": system_prompt}]
@@ -203,11 +201,11 @@ def process_container_query(
 
         messages.append({"role": "user", "content": prompt_content})
 
-        # Generate response about the container using OpenAI
-        from app.services.openai_service import client
-
-        response = client.chat.completions.create(model="gpt-4o", messages=messages)
-        return response.choices[0].message.content
+        return chat_complete(
+            messages=messages,
+            size="main",
+            provider=get_provider(),
+        )
 
     # If we don't have a container ID, ask for one in the appropriate language
     if language == "ar":

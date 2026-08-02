@@ -67,7 +67,7 @@ class CompanyKnowledge:
                     "faiss_index", embeddings, allow_dangerous_deserialization=True
                 )
             else:
-                COMPANY_PDF_PATH = "C:/Users/adm.hgharib/Documents/CMA-ChatBot-TrackingSystem/data/company_info.pdf"
+                COMPANY_PDF_PATH = "C:/Users/Ghassan Wehbe/Documents/CMABTChatbot/data/company_info.pdf"
                 # logger.info("Creating new FAISS vector store from PDF...")
                 # Load and split PDF
                 loader = PyPDFLoader(COMPANY_PDF_PATH)
