@@ -2,12 +2,11 @@ import logging
 import os
 
 from dotenv import load_dotenv
-from langchain.chains import RetrievalQA
 from langchain.prompts import PromptTemplate
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import OpenAIEmbeddings
 
 # Load environment variables
 load_dotenv()
@@ -52,7 +51,6 @@ class CompanyKnowledge:
     def __init__(self):
         if not self._initialized:
             self.retriever = None
-            self.qa_chain = None
             self.setup_knowledge()
             self._initialized = True
 
@@ -97,16 +95,6 @@ class CompanyKnowledge:
                 },  # Increased from 5 to 8 for more comprehensive context
             )
 
-            # Create RetrievalQA chain
-            llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
-            self.qa_chain = RetrievalQA.from_chain_type(
-                llm=llm,
-                chain_type="stuff",
-                retriever=self.retriever,
-                chain_type_kwargs={"prompt": COMPANY_KNOWLEDGE_PROMPT},
-                return_source_documents=True,  # Return source documents for debugging
-            )
-
             logger.info("Company knowledge setup complete.")
 
         except Exception as e:
@@ -114,25 +102,26 @@ class CompanyKnowledge:
             raise
 
     def generate_answer(self, question: str) -> str:
-        """Generate an answer to a company-related question."""
+        """Generate an answer to a company-related question using the configured provider."""
+        from app.services.llm_provider import chat_complete, get_provider
+
         try:
-            if not self.qa_chain:
+            if not self.retriever:
                 return "I'm sorry, I don't have access to company information at the moment."
 
-            # logger.info(f"Generating answer for question: {question}")
-            response = self.qa_chain.invoke({"query": question})
+            # Retrieve the most relevant chunks, then answer from them.
+            documents = self.retriever.invoke(question)
+            context = "\n\n".join(doc.page_content for doc in documents)
 
-            # # Log source documents for debugging
-            # if "source_documents" in response:
-            #     logger.info(
-            #         f"Source documents used: {len(response['source_documents'])}"
-            #     )
-            #     for i, doc in enumerate(response["source_documents"]):
-            #         logger.info(
-            #             f"Document {i + 1} content: {doc.page_content[:100]}..."
-            #         )
+            prompt = COMPANY_KNOWLEDGE_PROMPT.format(
+                context=context, question=question
+            )
 
-            return response["result"]
+            return chat_complete(
+                messages=[{"role": "user", "content": prompt}],
+                size="main",
+                provider=get_provider(),
+            )
 
         except Exception as e:
             logger.error(f"Error generating company knowledge answer: {e}")
