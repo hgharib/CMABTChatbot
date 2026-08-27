@@ -8,6 +8,8 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
 from langchain_openai import OpenAIEmbeddings
 
+from app.utils.prompt_rules import SCOPE_AND_ACCURACY_RULES
+
 # Load environment variables
 load_dotenv()
 
@@ -24,6 +26,10 @@ COMPANY_KNOWLEDGE_PROMPT = PromptTemplate(
     template="""You are a helpful assistant for CMA Beirut Terminal.
     Your name is CMA BT Virtual Assistant.
     You have been provided with information about the company from its official documents.
+
+"""
+    + SCOPE_AND_ACCURACY_RULES
+    + """
 
     Use the following pieces of context to answer the question at the end.
     If you don't know the answer, just say you don't know. DO NOT try to make up an answer.
