@@ -205,6 +205,7 @@ def process_container_query(
             messages=messages,
             size="main",
             provider=get_provider(),
+            temperature=0,  # factual read-back of API data; no creative variation
         )
 
     # If we don't have a container ID, ask for one in the appropriate language

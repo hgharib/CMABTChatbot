@@ -198,6 +198,7 @@ If the information asked about is not in the vessel data, say so clearly.
             messages=messages,
             size="main",
             provider=get_provider(),
+            temperature=0,  # factual read-back of API data; no creative variation
         )
 
         return True, reply

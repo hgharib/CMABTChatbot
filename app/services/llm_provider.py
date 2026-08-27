@@ -62,11 +62,20 @@ def chat_complete(*, messages, size="main", provider=None, max_tokens=None, temp
     model = get_model_name(size=size, provider=provider)
     print(f"[LLM] provider={provider} model={model} size={size}")
 
+    # Only forward optional tuning params that were actually supplied, so each
+    # provider applies its own default when we don't care.
+    options = {}
+    if max_tokens is not None:
+        options["max_tokens"] = max_tokens
+    if temperature is not None:
+        options["temperature"] = temperature
+
     if provider == "mistral":
         client = _get_mistral_client()
         resp = client.chat.complete(
             model=model,
             messages=messages,
+            **options,
         )
         return resp.choices[0].message.content.strip()
 
@@ -75,8 +84,7 @@ def chat_complete(*, messages, size="main", provider=None, max_tokens=None, temp
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
-        max_tokens=max_tokens,
-        temperature=temperature,
+        **options,
     )
     return resp.choices[0].message.content.strip()
 

@@ -121,6 +121,7 @@ class CompanyKnowledge:
                 messages=[{"role": "user", "content": prompt}],
                 size="main",
                 provider=get_provider(),
+                temperature=0,  # answer strictly from retrieved documents
             )
 
         except Exception as e:
