@@ -10,6 +10,7 @@ from langchain_core.chat_history import InMemoryChatMessageHistory
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from app.utils.classification_utils import normalize_yes
+from app.utils.prompt_rules import SCOPE_AND_ACCURACY_RULES
 from app.utils.container_knowledge import (
     extract_container_id,
     fetch_dynamic_tracking_info,
@@ -167,12 +168,15 @@ def process_container_query(
 
         # Build system prompt
         system_prompt = f"""
-        You are CMA BT Virtual Assistant, a helpful assistant for CMA Beirut Terminal.
-        You're providing information about container {container_id}.
-        CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
-        Be concise and professional, focusing on the key information.
-        You have container data and must use it to answer the query.
-        """.strip()
+You are CMA BT Virtual Assistant, a helpful assistant for CMA Beirut Terminal.
+You are providing information about container {container_id}.
+
+{SCOPE_AND_ACCURACY_RULES}
+
+CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
+Be professional and focus on the key information.
+Answer using only the container data provided.
+""".strip()
 
         if is_followup:
             system_prompt += """

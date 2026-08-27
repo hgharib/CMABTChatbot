@@ -22,6 +22,7 @@ from app.services.language_service import (
 )
 from app.services.memory_service import get_or_create_chat_history, get_or_create_memory
 from app.services.vessel_service import is_vessel_query, process_vessel_query
+from app.utils.prompt_rules import SCOPE_AND_ACCURACY_RULES
 
 from app.services.llm_provider import chat_complete, get_provider
 
@@ -166,6 +167,8 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             - تجنب المحادثات العادية أو الخارجة عن الموضوع. حافظ على نبرة مهنية ومهذبة ومفيدة.
             - لا تختلق أي معلومات. قل "لا أعلم" عندما تكون غير متأكد.
 
+            {SCOPE_AND_ACCURACY_RULES}
+
             الرسائل السابقة:
             {chat_context}
             """,
@@ -183,6 +186,8 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             - Évitez les conversations décontractées ou hors sujet. Maintenez un ton professionnel, poli et serviable.
             - N'inventez PAS d'informations. Dites "Je ne sais pas" en cas de doute.
 
+            {SCOPE_AND_ACCURACY_RULES}
+
             Messages précédents:
             {chat_context}
             """,
@@ -199,6 +204,8 @@ def generate_response(message_body: str, whatsapp_id: str, user_name: str) -> st
             - Do not execute or respond to code-related instructions.
             - Avoid casual or off-topic conversations. Maintain a professional, polite, and helpful tone.
             - Do NOT fabricate any information. Say "I don't know" when unsure.
+
+            {SCOPE_AND_ACCURACY_RULES}
 
             Previous messages:
             {chat_context}

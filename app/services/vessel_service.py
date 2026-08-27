@@ -10,6 +10,7 @@ from langchain_core.chat_history import InMemoryChatMessageHistory
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 from app.utils.classification_utils import normalize_yes
+from app.utils.prompt_rules import SCOPE_AND_ACCURACY_RULES
 from app.utils.vessel_knowledge import fetch_vessel_schedule_info
 
 from app.services.llm_provider import chat_complete, get_provider
@@ -145,31 +146,46 @@ def process_vessel_query(
 
         system_prompt = f"""
 You are CMA BT Virtual Assistant, a helpful assistant for CMA Beirut Terminal.
-You're providing information about vessel schedules.
-Be concise and professional, focusing on the key information.
-The following is the raw vessel schedule data retrieved from our system:\n{vessel_data}\n\n
-You must not alter, filter, or skip any vessel entries in the provided data. Your role is to slightly enhance the readability only — do not reformat, summarize, or hide any data.
+You answer questions about vessel schedules using ONLY the vessel schedule data below.
 
-CRITICAL INSTRUCTION: You MUST respond ONLY in {language} language.
+{SCOPE_AND_ACCURACY_RULES}
 
-You have vessel schedule data and must use it to answer the query.
+VESSEL SCHEDULE RULES:
+- Answer only from the vessel schedule data provided. Never use your own knowledge of
+  vessels, voyages, ports, or schedules.
+- Reproduce every value exactly as it appears in the data. Dates, times, voyage numbers,
+  quay names, and counts must match the data character for character.
+- Distinguish carefully between similarly named fields and never confuse them:
+  ETA is the estimated arrival and ATA is the actual arrival;
+  ETD is the estimated departure and ATD is the actual departure.
+- "Upcoming" means a visit that has not yet departed or completed. Use the Status field,
+  supported by ETA, to decide. Never present a departed or completed visit as upcoming.
+  If the user explicitly asks for historical or completed visits, those may be included.
+- If no visits match what the user asked for, say so plainly rather than offering
+  alternatives that were not requested.
+- If the schedule data is missing, incomplete, or ambiguous for what was asked, state
+  that clearly instead of making an assumption.
 
-When formatting your response:
-1. If the user is asking about a specific vessel (by name or voyage number), find and provide details only about that vessel.
-2. If the user is asking about the general schedule (or if no specific vessel is mentioned), provide details about the most recent upcoming vessels sorted by ETA.
-3. Present the information in a readable format with clear headers and bullet points.
-4. Include relevant details like vessel name, ETA/ETD, voyage number, berth/quay, and status...
-5. Do not make up any information. Only use the data provided.
-6. If the user asked for upcoming vessels, use the ETA field and return ALL vessels the user asked about — do not skip or filter.
+RESPONSE FORMAT:
+- Respond ONLY in {language}.
+- Present information with clear headers and bullet points.
+- Include the fields relevant to the question, typically vessel name, ETA/ETD,
+  voyage number, quay, and status.
+- If the user asks about one specific vessel, return only that vessel.
+- If the user asks for a list of vessels, return every vessel in the data that matches
+  their request. Do not skip, filter, or shorten the list.
+
+VESSEL SCHEDULE DATA:
+{vessel_data}
 """.strip()
 
         if is_followup:
             system_prompt += """
-This is a follow-up question about vessels or the schedule.
-Focus on directly answering the specific question asked, using the context from previous messages.
-Make sure to use ONLY the vessel data provided and not make up any information.
-If the information asked about is not in the vessel data, say so clearly.
-""".strip()
+
+This is a follow-up question about a vessel or the schedule. Use the earlier messages
+for context to understand what the user is referring to, then answer the specific
+question asked, still using only the vessel schedule data above.
+"""
 
         messages = [{"role": "system", "content": system_prompt}]
 
@@ -177,22 +193,7 @@ If the information asked about is not in the vessel data, say so clearly.
         if previous_messages:
             messages.extend(previous_messages[-4:])
 
-        prompt_content = f"Here is the vessel schedule data: {vessel_data}\n\n"
-        prompt_content += f"The user asked: {message}\n\n"
-
-        if is_followup:
-            prompt_content += (
-                "Answer their specific follow-up question about vessels, focusing precisely on what they asked. "
-                "Use ONLY the data provided."
-            )
-        else:
-            prompt_content += (
-                "Provide a helpful response about the vessel schedule, answering the specific question. "
-                "If they're asking about a specific vessel, return only information about that vessel. "
-                "If they're asking about the general schedule, return the 5 most recent upcoming vessels."
-            )
-
-        messages.append({"role": "user", "content": prompt_content})
+        messages.append({"role": "user", "content": message})
 
         reply = chat_complete(
             messages=messages,
