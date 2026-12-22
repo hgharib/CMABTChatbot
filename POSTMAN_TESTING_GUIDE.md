@@ -6,27 +6,27 @@ This guide is for anyone testing the CMA BT chatbot directly through its API, wi
 
 Before you start, ask for these two things (do not put them in any shared document or repo — get them directly, e.g. over Slack/chat):
 
-- **Base URL** — the Cloudflare URL for the deployed service (e.g. `https://your-domain.example.com`)
+- **Base URL** — the Cloudflare URL for the deployed service (`https://cma-virtual-assistant.cma-beirut.com/api/chat`)
 - **API Key** — a secret value sent in the `X-API-Key` header. Requests without it are rejected.
 
 ## 2. Set up the request in Postman
 
 1. Create a new request.
 2. Method: `POST`
-3. URL: `<BASE_URL>/api/chat` (e.g. `https://your-domain.example.com/api/chat`)
+3. URL:'https://cma-virtual-assistant.cma-beirut.com/api/chat'
 4. Go to the **Headers** tab and add:
 
    | Key | Value |
    |---|---|
    | `Content-Type` | `application/json` |
-   | `X-API-Key` | *(the key you were given)* |
+   | `X-API-Key` | 'FUsRHurDz-r5QLlLAC-mG4eJ2Q08iomboFSx9ybpVwE' |
 
 5. Go to the **Body** tab, select **raw**, and choose **JSON** as the format. Paste:
 
 ```json
 {
   "message": "What's the ETA for vessel XYZ?",
-  "provider": "openai",
+  "provider": "mistral",
   "user_id": "yourname_test",
   "name": "Your Name"
 }

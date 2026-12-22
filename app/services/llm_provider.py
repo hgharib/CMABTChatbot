@@ -60,7 +60,7 @@ def chat_complete(*, messages, size="main", provider=None, max_tokens=None, temp
     """
     provider = (provider or get_provider()).lower().strip()
     model = get_model_name(size=size, provider=provider)
-    print(f"[LLM] provider={provider} model={model} size={size}")
+    print(f"[LLM] provider={provider} model={model} size={size}", flush=True)
 
     # Only forward optional tuning params that were actually supplied, so each
     # provider applies its own default when we don't care.

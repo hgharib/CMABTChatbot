@@ -47,7 +47,7 @@ def is_container_query(message: str) -> bool:
             messages=[
                 {
                     "role": "system",
-                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, container clearance, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question. IMPORTANT: How can I track my container?' and similar tracking questions should ALWAYS be classified as 'yes'.",
+                    "content": "You're a classifier. Return only 'yes' or 'no'. Determine if the message is asking about container tracking, shipping container status, cargo status, container information, container arrival, container delivery, container clearance, or any question that refers to a specific container using terms like 'it', 'the container', etc. in a follow-up question. IMPORTANT: 'How can I track my container?' and similar tracking questions should ALWAYS be classified as 'yes'.",
                 },
                 {"role": "user", "content": message},
             ],
