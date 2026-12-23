@@ -1,0 +1,22 @@
+﻿# Exclude everything by default
+*
+
+# Include application dependencies and entry point
+!requirements.txt
+!run.py
+
+# Include application and nested packages
+!app/
+!app/**
+
+# Include application data
+!data/
+!data/**
+
+# Include FAISS index and its contents
+!faiss_index/
+!faiss_index/**
+
+# Exclude Python cache files
+**/__pycache__
+**/*.pyc

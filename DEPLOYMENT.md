@@ -39,8 +39,8 @@ These are gitignored (deliberately — they hold secrets or large binaries). `gi
 
 | File / folder | Why it matters | If missing |
 |---|---|---|
-| `.env` | All API keys and config | Build fails at `COPY .env .env` |
-| `faiss_index/` | Prebuilt company-knowledge vector store | Container crash-loops on startup |
+| `.env` | API keys and configuration, supplied at container startup, never copied into the image | Container starts without required configuration, or `--env-file .env` fails if missing |
+| `faiss_index/` | Prebuilt company-knowledge vector store; its SHA-256 must be configured as `COMPANY_INDEX_SHA256` after Patch 0003 | Container startup fails if the index is missing or its hash does not match |
 | `data/company_info.pdf` | Source PDF, used only to rebuild `faiss_index` | Only needed if `faiss_index/` is absent |
 
 **Whenever `.env` changes on the developer machine, it must be updated on the VM by hand.** This is the single most common cause of a "successful" deploy that then fails at runtime.
@@ -63,10 +63,13 @@ git pull origin main
 
 Compare against the developer's `.env` and add any new variables. Current variables the app expects include: `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `MISTRAL_BASE_URL`, `MISTRAL_MODEL_MAIN`, `MISTRAL_MODEL_SMALL`, `OPENAI_MODEL_MAIN`, `OPENAI_MODEL_SMALL`, `PRODUCTION_MODEL_PROVIDER`, `API_CHAT_KEY`, `COMPANY_PDF_PATH`, `VERIFY_TOKEN`, `ACCESS_TOKEN`, `APP_SECRET`, `PHONE_NUMBER_ID`, plus the tracking/vessel API URLs and Cloudflare service-token values.
 
-> **Notepad trap:** saving a file named `.env` in Notepad silently produces `.env.txt`, and the build then fails with `COPY failed: ... stat .env: file does not exist`. Either use *Save as type → All Files*, or create it from PowerShell first:
-> ```powershell
-> New-Item -ItemType File -Path .env -Force; notepad .env
-> ```
+> **`--env-file` format:** See `.env.example` for the required variables and format. The `.env` file must be available on the server when starting the container. Never commit it or copy it into the Docker image.
+
+Create the `.env` file on the server using:
+
+```powershell
+New-Item -ItemType File -Path .env -Force; notepad .env
+```
 
 ### 3. Tag a rollback copy of the current image
 
@@ -95,7 +98,7 @@ docker stop cma-chatbot-container; docker rm cma-chatbot-container
 ```
 
 ```powershell
-docker run -d --name cma-chatbot-container --restart unless-stopped -p 8008:8008 cma-chatbot:latest
+docker run -d --name cma-chatbot-container --restart unless-stopped --env-file .env -p 8008:8008 cma-chatbot:latest
 ```
 
 `--restart unless-stopped` makes the container come back automatically after a VM reboot.
@@ -127,7 +130,7 @@ Expect **200** with body `test123`.
 If the new version misbehaves, this restores the previous image immediately:
 
 ```powershell
-docker stop cma-chatbot-container; docker rm cma-chatbot-container; docker run -d --name cma-chatbot-container --restart unless-stopped -p 8008:8008 cma-chatbot:backup
+docker stop cma-chatbot-container; docker rm cma-chatbot-container; docker run -d --name cma-chatbot-container --restart unless-stopped --env-file .env -p 8008:8008 cma-chatbot:backup
 ```
 
 ---
@@ -160,8 +163,10 @@ PowerShell is not elevated. Reopen it as Administrator.
 **`docker-compose : The term 'docker-compose' is not recognized`**
 This project has no compose file. Use `docker build` / `docker run` as documented above.
 
-**`COPY failed: ... stat .env: file does not exist`**
+**`--env-file .env` fails with "file not found"**
+
 `.env` is missing from the project folder, or Notepad saved it as `.env.txt`. Check with:
+
 ```powershell
 Get-ChildItem -Force | Where-Object { $_.Name -like "*env*" }
 ```
